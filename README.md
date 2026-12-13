@@ -174,6 +174,12 @@ plugging in your own backends; and the `devirag` CLI. Everything else is interna
 
 See [ROADMAP.md](ROADMAP.md) for where this came from and what's next.
 
+## Author
+
+Built by [Dhananjayan Sudhakar](https://dhananjayan.com) ([GitHub](https://github.com/CS21B043)).
+Questions and ideas: [open an issue](https://github.com/CS21B043/DeviRAG/issues) or write to
+dev@dhananjayan.com.
+
 ## Licence
 
-Apache-2.0
+Apache-2.0. Copyright 2026 Dhananjayan Sudhakar. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
