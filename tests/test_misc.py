@@ -165,3 +165,21 @@ def test_sources_roundtrip(tmp_path):
         "web",
     )
     assert load_sources(tmp_path / "missing.json") == {}
+
+
+def test_relative_redirect_links_are_dropped(monkeypatch):
+    import asyncio
+
+    from devirag import web
+    from devirag.retrieval import WebRetriever
+    from devirag.web import SearchResult
+
+    async def fake_search(engine, query, n, client, attempt=0):
+        return [
+            SearchResult("Bad", "/go/v1/AUIFFvpk6nsg", "snippet"),
+            SearchResult("Good", "https://ok.example/page", "snippet"),
+        ]
+
+    monkeypatch.setattr(web, "search", fake_search)
+    hits = asyncio.run(WebRetriever(RAGConfig(retrieval_mode="web")).retrieve("q"))
+    assert [h.doc.source for h in hits] == ["https://ok.example/page"]

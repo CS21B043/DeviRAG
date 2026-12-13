@@ -28,7 +28,8 @@ question ─┬─► vector search (Chroma, cosine, thresholded) ─┐
                        numbered sources + question ─► LLM (chat template) ─► answer [n]
 ```
 
-- **Retrieval modes**: `vector` (your corpus), `web`, `hybrid` (default; both, fused).
+- **Retrieval modes**: `vector` (your corpus), `web`, `hybrid` (both, fused), `auto`
+  (default: `hybrid` once you've ingested a corpus, `web` before that).
 - **Any LLM**: an OpenAI-compatible endpoint (Ollama, LM Studio, llama.cpp, vLLM, hosted
   APIs), or a Hugging Face model loaded in-process (`--backend transformers`).
 - **Reasoning models** work out of the box: `<think>` / `reasoning_content` is separated
@@ -37,14 +38,24 @@ question ─┬─► vector search (Chroma, cosine, thresholded) ─┐
 
 ## Install
 
-```bash
-pip install -e .                 # core (OpenAI-compatible backend)
-pip install -e '.[local]'        # + in-process transformers backend
-pip install -e '.[local,quant]'  # + 4/8-bit bitsandbytes (CUDA)
-pip install -e '.[pdf]'          # + PDF ingestion
-```
+Not on PyPI yet; install from a clone:
 
-Python ≥ 3.10.
+| Command | What you get | Size* |
+|---|---|---|
+| `pip install -e .` | Web answer engine: search + any OpenAI-compatible LLM | ~80 MB |
+| `pip install -e '.[corpus]'` | + your own documents (ChromaDB vector store) | +~270 MB |
+| `pip install -e '.[local]'` | + models in-process with PyTorch (local embeddings, transformers backend) | +~900 MB, more with CUDA |
+| `pip install -e '.[pdf]'` | + PDF ingestion | small |
+| `pip install -e '.[quant]'` | + 4/8-bit bitsandbytes for the transformers backend (CUDA) | |
+| `pip install -e '.[all]'` | corpus + local + pdf | |
+
+\*measured on macOS arm64, Python 3.12.
+
+Python ≥ 3.10. Without `[local]`, embeddings can come from a server instead: e.g. Ollama
+with `ollama pull nomic-embed-text`, then `DEVIRAG_EMBEDDING_BASE_URL=http://localhost:11434/v1`
+and `DEVIRAG_EMBEDDING_MODEL=nomic-embed-text`. With no embedding model at all,
+`--fetch-pages` still works but ranks page passages by keyword overlap, which is
+noticeably less precise than embeddings.
 
 ## Quick start
 
@@ -58,7 +69,7 @@ export DEVIRAG_LLM_MODEL=qwen3:4b
 devirag ask "What is retrieval-augmented generation?" --mode web
 ```
 
-Build a corpus and ask it:
+Build a corpus and ask it (needs `[corpus]`, plus `[local]` or an embedding server):
 
 ```bash
 devirag crawl https://docs.python.org/3/tutorial/ --max-pages 30 -o py.jsonl
@@ -128,21 +139,38 @@ Every setting is a field on `RAGConfig` (see `src/devirag/config.py`) and can be
 | `DEVIRAG_LLM_MODEL` | `inkling-2-mini` | model name / HF id |
 | `DEVIRAG_LLM_API_KEY` | – | only for hosted APIs (falls back to `OPENAI_API_KEY`) |
 | `DEVIRAG_LLM_EXTRA_BODY` | `{}` | JSON merged into requests, e.g. `{"reasoning_effort":"low"}` |
-| `DEVIRAG_RETRIEVAL_MODE` | `hybrid` | `vector`, `web`, `hybrid` |
+| `DEVIRAG_RETRIEVAL_MODE` | `auto` | `auto`, `vector`, `web`, `hybrid` |
 | `DEVIRAG_SEARCH_ENGINE` | `duckduckgo` | `duckduckgo`, `brave`, `searxng`, `google` |
 | `DEVIRAG_FETCH_PAGES` | `false` | read result pages, not just snippets |
 | `DEVIRAG_MIN_SIMILARITY` | `0.55` | cosine cut-off for corpus hits |
-| `DEVIRAG_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | any sentence-transformers model |
+| `DEVIRAG_EMBEDDING_BACKEND` | `auto` | `sentence-transformers` (in-process), `openai` (any compatible server), `auto` |
+| `DEVIRAG_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | sentence-transformers id, or the server's model name |
+| `DEVIRAG_EMBEDDING_BASE_URL` | – | embeddings endpoint; defaults to `DEVIRAG_LLM_BASE_URL` |
 
 Search API keys: `BRAVE_API_KEY`, `SEARXNG_URL`, `GOOGLE_API_KEY` + `GOOGLE_CSE_ID`.
 
 ## Development
 
 ```bash
-uv sync --extra local --extra pdf
+uv sync --all-extras
 uv run pytest
-uv run ruff check .
+uv run ruff check . && uv run ruff format --check .
 ```
+
+CI (`.github/workflows/ci.yml`) runs lint, tests on Python 3.10–3.13, a core-install job
+that fails if PyTorch or ChromaDB sneak into the default install, and a wheel build check.
+Tests use fake models and mocked HTTP, so CI downloads no model weights.
+
+## Stability
+
+The public API is what `devirag/__init__.py` exports: `DeviRAG`, `RAGConfig`, `Document`,
+`Answer`, `Event`, `ScoredDocument`, plus the `LLM` / `Embedder` protocols and `Delta` for
+plugging in your own backends; and the `devirag` CLI. Everything else is internal.
+
+- `tests/test_public_api.py` snapshots that surface, so it can't change by accident.
+- Until 1.0, a minor release (0.x → 0.y) may break the public API, always with a
+  **Breaking** entry in [CHANGELOG.md](CHANGELOG.md). Patch releases never break it.
+- From 1.0, breaking changes only in major releases, after a deprecation period.
 
 See [ROADMAP.md](ROADMAP.md) for where this came from and what's next.
 

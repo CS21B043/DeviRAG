@@ -30,7 +30,12 @@ class VectorStore:
     """
 
     def __init__(self, path: str, collection: str, embedder: Embedder):
-        import chromadb
+        try:
+            import chromadb
+        except ImportError as e:
+            raise ImportError(
+                "A local corpus needs the vector store: pip install 'devirag[corpus]'"
+            ) from e
 
         self.embedder = embedder
         self._client = chromadb.PersistentClient(path=path)

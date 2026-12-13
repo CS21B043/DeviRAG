@@ -12,7 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 from . import web
 from .config import RAGConfig
 from .documents import Document, split_text
-from .embeddings import Embedder, cosine
+from .embeddings import Embedder, cosine, lexical_scores
 from .store import ScoredDocument, VectorStore
 
 logger = logging.getLogger(__name__)
@@ -35,7 +35,8 @@ class VectorRetriever:
 
 class WebRetriever:
     """Search-engine results. With ``fetch_pages`` the result pages are downloaded, split,
-    and only the passages most similar to the query are kept (needs an embedder)."""
+    and only the passages most relevant to the query are kept: ranked by embedding
+    similarity when an embedder is available, otherwise by BM25-style term overlap."""
 
     def __init__(self, config: RAGConfig, embedder: Embedder | None = None):
         self.config = config
@@ -47,8 +48,12 @@ class WebRetriever:
             results = await self._search_with_retry(query, client)
             if not results:
                 return []
-            docs = [r.to_document(cfg.search_engine) for r in results if r.snippet or r.url]
-            if cfg.fetch_pages and self.embedder is not None and docs:
+            docs = [
+                r.to_document(cfg.search_engine)
+                for r in results
+                if web.is_web_url(r.url) and (r.snippet or r.title)
+            ]
+            if cfg.fetch_pages and docs:
                 docs = await self._expand(query, docs, client)
         # Search engines return results best-first; keep that order as the score.
         return [ScoredDocument(d, 1.0 / (rank + 1), "web") for rank, d in enumerate(docs)]
@@ -94,9 +99,14 @@ class WebRetriever:
                 passages.append(Document(chunk, {**snippet.metadata, "title": title, "chunk": i}))
         if not passages:
             return snippets
-        q = await asyncio.to_thread(self.embedder.embed_query, query)
-        vecs = await asyncio.to_thread(self.embedder.embed_documents, [p.text for p in passages])
-        ranked = sorted(zip(passages, vecs, strict=True), key=lambda pv: -cosine(q, pv[1]))
+        texts = [p.text for p in passages]
+        if self.embedder is not None:
+            q = await asyncio.to_thread(self.embedder.embed_query, query)
+            vecs = await asyncio.to_thread(self.embedder.embed_documents, texts)
+            scores = [cosine(q, v) for v in vecs]
+        else:
+            scores = lexical_scores(query, texts)
+        ranked = sorted(zip(passages, scores, strict=True), key=lambda ps: -ps[1])
         # At most two passages per page so one long page can't crowd out the rest.
         per_source: dict[str, int] = {}
         out: list[Document] = []

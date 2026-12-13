@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import math
 import re
 from collections.abc import Iterator
@@ -63,6 +64,12 @@ def config(tmp_path) -> RAGConfig:
     return RAGConfig(persist_dir=str(tmp_path / "db"), retrieval_mode="vector", min_similarity=0.2)
 
 
+needs_chroma = pytest.mark.skipif(
+    importlib.util.find_spec("chromadb") is None, reason="needs the `corpus` extra"
+)
+
+
 @pytest.fixture
 def store(config, embedder) -> VectorStore:
+    pytest.importorskip("chromadb", reason="needs the `corpus` extra")
     return VectorStore(config.persist_dir, config.collection, embedder)

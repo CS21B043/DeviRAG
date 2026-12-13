@@ -932,18 +932,29 @@ name = "devirag"
 version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
-    { name = "chromadb" },
     { name = "ddgs" },
     { name = "httpx" },
     { name = "openai" },
-    { name = "sentence-transformers" },
     { name = "trafilatura" },
 ]
 
 [package.optional-dependencies]
+all = [
+    { name = "accelerate", version = "1.15.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "accelerate", version = "1.16.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "chromadb" },
+    { name = "pypdf" },
+    { name = "sentence-transformers" },
+    { name = "transformers", version = "5.20.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "transformers", version = "5.26.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+]
+corpus = [
+    { name = "chromadb" },
+]
 local = [
     { name = "accelerate", version = "1.15.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "accelerate", version = "1.16.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "sentence-transformers" },
     { name = "transformers", version = "5.20.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "transformers", version = "5.26.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
@@ -965,16 +976,17 @@ dev = [
 requires-dist = [
     { name = "accelerate", marker = "extra == 'local'", specifier = ">=0.34" },
     { name = "bitsandbytes", marker = "extra == 'quant'", specifier = ">=0.43" },
-    { name = "chromadb", specifier = ">=1.0" },
+    { name = "chromadb", marker = "extra == 'corpus'", specifier = ">=1.0" },
     { name = "ddgs", specifier = ">=9.0" },
+    { name = "devirag", extras = ["corpus", "local", "pdf"], marker = "extra == 'all'" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "openai", specifier = ">=1.40" },
     { name = "pypdf", marker = "extra == 'pdf'", specifier = ">=4.0" },
-    { name = "sentence-transformers", specifier = ">=3.0" },
+    { name = "sentence-transformers", marker = "extra == 'local'", specifier = ">=3.0" },
     { name = "trafilatura", specifier = ">=2.0" },
     { name = "transformers", marker = "extra == 'local'", specifier = ">=4.56" },
 ]
-provides-extras = ["local", "quant", "pdf"]
+provides-extras = ["corpus", "local", "quant", "pdf", "all"]
 
 [package.metadata.requires-dev]
 dev = [

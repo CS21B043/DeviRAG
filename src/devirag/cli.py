@@ -8,7 +8,7 @@ import json
 import logging
 import sys
 
-from .config import LLM_BACKENDS, RETRIEVAL_MODES, SEARCH_ENGINES, RAGConfig
+from .config import EMBEDDING_BACKENDS, LLM_BACKENDS, RETRIEVAL_MODES, SEARCH_ENGINES, RAGConfig
 from .pipeline import DeviRAG
 
 DIM, RESET = "\033[2m", "\033[0m"
@@ -39,6 +39,12 @@ def _config_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--collection")
     g.add_argument("--persist-dir", dest="persist_dir")
     g.add_argument("--embedding-model", dest="embedding_model")
+    g.add_argument("--embedding-backend", dest="embedding_backend", choices=EMBEDDING_BACKENDS)
+    g.add_argument(
+        "--embedding-base-url",
+        dest="embedding_base_url",
+        help="OpenAI-compatible embeddings endpoint (defaults to --base-url)",
+    )
     g.add_argument("--quantization", choices=("none", "4bit", "8bit"))
 
 
@@ -57,6 +63,8 @@ def _config(ns: argparse.Namespace) -> RAGConfig:
         "collection",
         "persist_dir",
         "embedding_model",
+        "embedding_backend",
+        "embedding_base_url",
         "quantization",
     }
     return RAGConfig.from_env(**{k: getattr(ns, k, None) for k in keys})
@@ -111,9 +119,7 @@ def cmd_ask(ns: argparse.Namespace) -> None:
 
 def cmd_chat(ns: argparse.Namespace) -> None:
     rag = DeviRAG(_config(ns))
-    print(
-        f"DeviRAG chat — mode={rag.config.retrieval_mode}, model={rag.config.llm_model}. Ctrl-D to quit."
-    )
+    print(f"DeviRAG chat — mode={rag.mode}, model={rag.config.llm_model}. Ctrl-D to quit.")
     while True:
         try:
             q = input("\n> ").strip()

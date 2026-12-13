@@ -11,7 +11,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Any
 
-RETRIEVAL_MODES = ("vector", "web", "hybrid")
+RETRIEVAL_MODES = ("auto", "vector", "web", "hybrid")
+EMBEDDING_BACKENDS = ("auto", "sentence-transformers", "openai")
 LLM_BACKENDS = ("openai", "transformers")
 SEARCH_ENGINES = ("duckduckgo", "brave", "searxng", "google")
 QUANTIZATIONS = ("none", "4bit", "8bit")
@@ -44,18 +45,30 @@ class RAGConfig:
     # Rough budget for retrieved text in the prompt (characters, ~4 chars per token).
     max_context_chars: int = 12_000
 
-    # --- Corpus / vector store ------------------------------------------------------------
+    # --- Embeddings -----------------------------------------------------------------------
+    # "sentence-transformers": in-process (needs the `local` extra).
+    # "openai": any OpenAI-compatible /v1/embeddings endpoint (Ollama, LM Studio, vLLM,
+    #           llama.cpp, hosted APIs).
+    # "auto": sentence-transformers when installed, otherwise the endpoint.
+    embedding_backend: str = "auto"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
-    embedding_device: str | None = None  # None = auto (cuda > mps > cpu)
-    # BGE v1.5 recommends this prefix on queries (not passages) for retrieval.
-    query_instruction: str = "Represent this sentence for searching relevant passages: "
+    embedding_base_url: str | None = None  # defaults to llm_base_url
+    embedding_device: str | None = None  # sentence-transformers only; None = cuda > mps > cpu
+    # Prefixes some embedding models were trained with (BGE, E5, nomic, ...).
+    # None = choose from the model name; "" = no prefix.
+    query_instruction: str | None = None
+    document_instruction: str | None = None
+
+    # --- Corpus / vector store ------------------------------------------------------------
     persist_dir: str = ".devirag"
     collection: str = "default"
     chunk_size: int = 1000  # characters
     chunk_overlap: int = 150
 
     # --- Retrieval ------------------------------------------------------------------------
-    retrieval_mode: str = "hybrid"
+    # "auto": hybrid when a local corpus exists (and the `corpus` extra is installed),
+    # otherwise web.
+    retrieval_mode: str = "auto"
     top_k: int = 5
     # Cosine similarity in [-1, 1]; vector hits below this are dropped. Tune per embedding
     # model -- `devirag search` prints scores to help.
@@ -73,6 +86,7 @@ class RAGConfig:
     def validate(self) -> None:
         _check("retrieval_mode", self.retrieval_mode, RETRIEVAL_MODES)
         _check("llm_backend", self.llm_backend, LLM_BACKENDS)
+        _check("embedding_backend", self.embedding_backend, EMBEDDING_BACKENDS)
         _check("search_engine", self.search_engine, SEARCH_ENGINES)
         _check("quantization", self.quantization, QUANTIZATIONS)
         if self.chunk_overlap >= self.chunk_size:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import logging
 import threading
 import time
@@ -13,7 +14,7 @@ from typing import Literal
 
 from .config import RAGConfig
 from .documents import Document, is_url, load_path, split_documents
-from .embeddings import Embedder, SentenceTransformerEmbedder
+from .embeddings import Embedder, EmbedderUnavailable, make_embedder
 from .llm import LLM, Delta, make_llm
 from .prompts import build_messages
 from .retrieval import HybridRetriever, Retriever, VectorRetriever, WebRetriever
@@ -68,15 +69,43 @@ class DeviRAG:
     @property
     def embedder(self) -> Embedder:
         if self._embedder is None:
-            c = self.config
-            self._embedder = SentenceTransformerEmbedder(
-                c.embedding_model, c.embedding_device, c.query_instruction
-            )
+            self._embedder = make_embedder(self.config)
         return self._embedder
+
+    @property
+    def mode(self) -> str:
+        """The retrieval mode in effect (``auto`` resolved)."""
+        c = self.config
+        if c.retrieval_mode != "auto":
+            return c.retrieval_mode
+        if self._store is not None:
+            return "hybrid"
+        if not corpus_exists(c.persist_dir):
+            return "web"
+        if importlib.util.find_spec("chromadb") is None:
+            logger.warning(
+                "found a corpus in %s but the vector store isn't installed "
+                "(pip install 'devirag[corpus]'); using web search only",
+                c.persist_dir,
+            )
+            return "web"
+        return "hybrid"
+
+    def _optional_embedder(self) -> Embedder | None:
+        try:
+            return self.embedder
+        except EmbedderUnavailable as e:
+            logger.info("no embedder (%s); ranking fetched passages lexically", e)
+            return None
 
     @property
     def store(self) -> VectorStore:
         if self._store is None:
+            if importlib.util.find_spec("chromadb") is None:
+                # Say this before the embedder complains about something else.
+                raise ImportError(
+                    "A local corpus needs the vector store: pip install 'devirag[corpus]'"
+                )
             c = self.config
             self._store = VectorStore(c.persist_dir, c.collection, self.embedder)
         return self._store
@@ -91,14 +120,18 @@ class DeviRAG:
     def retriever(self) -> Retriever:
         if self._retriever is None:
             c = self.config
-            needs_embedder = c.retrieval_mode != "web" or c.fetch_pages
-            web_r = WebRetriever(c, self.embedder if needs_embedder else None)
-            if c.retrieval_mode == "web":
-                self._retriever = web_r
+            mode = self.mode
+            if mode == "vector":
+                self._retriever = VectorRetriever(self.store, c)
             else:
-                vec_r = VectorRetriever(self.store, c)
+                web_embedder = None
+                if c.fetch_pages:
+                    web_embedder = self.embedder if mode == "hybrid" else self._optional_embedder()
+                web_r = WebRetriever(c, web_embedder)
                 self._retriever = (
-                    vec_r if c.retrieval_mode == "vector" else HybridRetriever(vec_r, web_r, c)
+                    web_r
+                    if mode == "web"
+                    else HybridRetriever(VectorRetriever(self.store, c), web_r, c)
                 )
         return self._retriever
 
@@ -173,6 +206,10 @@ class DeviRAG:
 
     def retrieve(self, question: str) -> list[ScoredDocument]:
         return asyncio.run(self.aretrieve(question))
+
+
+def corpus_exists(persist_dir: str) -> bool:
+    return (Path(persist_dir) / "chroma.sqlite3").exists()
 
 
 async def _iterate_in_thread(make_iter) -> AsyncIterator[Delta]:

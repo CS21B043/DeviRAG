@@ -35,6 +35,12 @@ class SearchResult:
         return Document(self.snippet, {"source": self.url, "title": self.title, "engine": engine})
 
 
+def is_web_url(url: str) -> bool:
+    """Some upstream engines return relative redirect links (e.g. ``/go/v1/...``) that can
+    be neither fetched nor cited; only absolute http(s) URLs are kept."""
+    return url.startswith(("http://", "https://"))
+
+
 class SearchError(RuntimeError):
     pass
 
@@ -73,7 +79,7 @@ def _duckduckgo(query: str, n: int, backend: str = "auto") -> list[SearchResult]
     return [
         SearchResult(r.get("title", ""), r.get("href", ""), r.get("body", ""))
         for r in rows
-        if r.get("href")
+        if is_web_url(r.get("href", ""))
     ][:n]
 
 

@@ -1,7 +1,7 @@
 import asyncio
 import dataclasses
 
-from conftest import FakeLLM
+from conftest import FakeLLM, needs_chroma
 
 from devirag import DeviRAG, Document
 from devirag.prompts import build_messages
@@ -19,6 +19,7 @@ DOCS = [
 ]
 
 
+@needs_chroma
 def test_vector_mode_end_to_end(config, embedder):
     """Regression: retrieval_mode='vector' crashed in the notebook (as_retriever() has no
     .retrieve()). It must retrieve and answer."""
@@ -52,6 +53,7 @@ def test_web_mode_does_not_touch_corpus_or_embedder(config):
     assert rag._store is None and rag._embedder is None
 
 
+@needs_chroma
 def test_stream_event_order(config, embedder):
     rag = DeviRAG(config, llm=FakeLLM("<think>r</think>abc"), embedder=embedder)
     rag.ingest(DOCS)
@@ -65,12 +67,14 @@ def test_stream_event_order(config, embedder):
     assert kinds.index("reasoning") < kinds.index("answer")
 
 
+@needs_chroma
 async def test_aask_inside_running_loop(config, embedder):
     rag = DeviRAG(config, llm=FakeLLM("fine"), embedder=embedder)
     rag.ingest(DOCS)
     assert (await rag.aask("mangoes")).text == "fine"
 
 
+@needs_chroma
 def test_llm_errors_propagate(config, embedder):
     class Boom:
         name = "boom"
