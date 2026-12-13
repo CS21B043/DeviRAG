@@ -1,12 +1,12 @@
 # name	hf_repo	file	notes
 deepseek-r1-distill-1.5b	unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF	DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf	notebook's original model
-phi-4-mini	unsloth/Phi-4-mini-instruct-GGUF	Phi-4-mini-instruct-Q4_K_M.gguf
 qwen3.5-4b	unsloth/Qwen3.5-4B-GGUF	Qwen3.5-4B-UD-Q4_K_XL.gguf
+inkling-2-mini-iq1s	unsloth/Inkling-2-Mini-GGUF	Inkling-2-Mini-UD-IQ1_S.gguf	26B MoE at ~1.6 bpw
+qwen3.5-9b	unsloth/Qwen3.5-9B-GGUF	Qwen3.5-9B-UD-Q4_K_XL.gguf
+gemma-4-12b	unsloth/gemma-4-12b-it-GGUF	gemma-4-12b-it-UD-Q4_K_XL.gguf
 qwen3.5-9b-iq2	unsloth/Qwen3.5-9B-GGUF	Qwen3.5-9B-UD-IQ2_M.gguf	2-bit ladder point
 gemma-4-e4b	unsloth/gemma-4-E4B-it-GGUF	gemma-4-E4B-it-UD-Q4_K_XL.gguf
 ministral-3-8b	unsloth/Ministral-3-8B-Instruct-2512-GGUF	Ministral-3-8B-Instruct-2512-UD-Q4_K_XL.gguf
 lfm2.5-8b-a1b	unsloth/LFM2.5-8B-A1B-GGUF	LFM2.5-8B-A1B-UD-Q4_K_XL.gguf	MoE, 1B active
 granite-4.1-8b	unsloth/granite-4.1-8b-GGUF	granite-4.1-8b-UD-Q4_K_XL.gguf
-qwen3.5-9b	unsloth/Qwen3.5-9B-GGUF	Qwen3.5-9B-UD-Q4_K_XL.gguf
-gemma-4-12b	unsloth/gemma-4-12b-it-GGUF	gemma-4-12b-it-UD-Q4_K_XL.gguf
-inkling-2-mini-iq1s	unsloth/Inkling-2-Mini-GGUF	Inkling-2-Mini-UD-IQ1_S.gguf	26B MoE at ~1.6 bpw
+phi-4-mini	unsloth/Phi-4-mini-instruct-GGUF	Phi-4-mini-instruct-Q4_K_M.gguf

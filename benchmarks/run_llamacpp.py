@@ -160,6 +160,32 @@ def aggregate(results: list[Result]) -> dict:
     }
 
 
+def prepare_sources(questions: Path, sources: Path, config: RAGConfig, passes: int = 3) -> None:
+    """Retrieve sources for every question (retrying empty ones on later passes, since free
+    web search rate-limits) and freeze them in ``sources``."""
+    from devirag.evaluate import load_sources, save_sources
+    from devirag.pipeline import DeviRAG
+
+    qs = [
+        json.loads(line)["question"] for line in questions.read_text().splitlines() if line.strip()
+    ]
+    cache = load_sources(sources)
+    rag = DeviRAG(config)
+    for n in range(passes):
+        missing = [q for q in qs if not cache.get(q)]
+        if not missing:
+            break
+        print(f"pass {n + 1}: retrieving {len(missing)} question(s)", flush=True)
+        for q in missing:
+            cache[q] = rag.retrieve(q)
+            pages = len({h.doc.source for h in cache[q]})
+            print(f"  {len(cache[q])} passages from {pages} pages | {q[:60]}", flush=True)
+            save_sources(cache, sources)
+            time.sleep(2)  # be gentle with the free search engines
+    missing = [q for q in qs if not cache.get(q)]
+    print(f"done: {len(qs) - len(missing)}/{len(qs)} questions have sources -> {sources}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -176,6 +202,9 @@ def main() -> None:
         default=1024,
         help="max thinking tokens for reasoning models (-1 unlimited, 0 off)",
     )
+    ap.add_argument(
+        "--prepare-only", action="store_true", help="only collect and freeze the sources, then exit"
+    )
     args = ap.parse_args()
 
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -185,6 +214,10 @@ def main() -> None:
         retrieval_mode="web", fetch_pages=True, llm_backend="openai",
         max_new_tokens=args.max_new_tokens, temperature=0.6, top_p=0.95, request_timeout=600,
     )  # fmt: skip
+
+    if args.prepare_only:
+        prepare_sources(Path(args.questions), Path(args.sources), base)
+        return
 
     summary_path = RESULTS / "summary.json"
     summary: dict[str, dict] = json.loads(summary_path.read_text()) if summary_path.exists() else {}
