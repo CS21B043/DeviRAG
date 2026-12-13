@@ -137,9 +137,13 @@ class OpenAICompatibleLLM:
             api_key=config.resolved_api_key(),
             timeout=config.request_timeout,
         )
+        # Token counts and server timings of the most recent call, when the server reports
+        # them (usage: OpenAI-style; timings: llama.cpp's llama-server).
+        self.last_stats: dict[str, Any] = {}
 
     def stream(self, messages: list[Message]) -> Iterator[Delta]:
         cfg = self.config
+        self.last_stats = {}
         stream = self.client.chat.completions.create(
             model=cfg.llm_model,
             messages=messages,
@@ -147,10 +151,12 @@ class OpenAICompatibleLLM:
             top_p=cfg.top_p,
             max_tokens=cfg.max_new_tokens,
             stream=True,
+            stream_options={"include_usage": True},
             extra_body=cfg.llm_extra_body or None,
         )
         splitter = ThinkSplitter()
         for chunk in stream:
+            self._record_stats(chunk)
             if not chunk.choices:
                 continue
             delta = chunk.choices[0].delta
@@ -165,6 +171,17 @@ class OpenAICompatibleLLM:
             if delta.content:
                 yield from splitter.feed(delta.content)
         yield from splitter.flush()
+
+    def _record_stats(self, chunk: Any) -> None:
+        usage = getattr(chunk, "usage", None)
+        if usage is not None:
+            self.last_stats["prompt_tokens"] = usage.prompt_tokens
+            self.last_stats["completion_tokens"] = usage.completion_tokens
+        timings = (getattr(chunk, "model_extra", None) or {}).get("timings")
+        if isinstance(timings, dict):
+            for key in ("prompt_per_second", "predicted_per_second", "prompt_n", "predicted_n"):
+                if key in timings:
+                    self.last_stats[key] = timings[key]
 
 
 # --------------------------------------------------------------------------------------------

@@ -1,0 +1,234 @@
+"""Benchmark local GGUF models with llama.cpp's llama-server, one model at a time.
+
+For each model in models.tsv that is already in the Hugging Face cache, this starts
+llama-server, answers every question in questions.jsonl from the same frozen sources
+(sources.json), records quality, speed and peak memory, stops the server, and finally
+writes a markdown summary.
+
+    uv run python benchmarks/run_llamacpp.py                  # all downloaded models
+    uv run python benchmarks/run_llamacpp.py qwen3.5-4b phi-4-mini
+
+Needs: `brew install llama.cpp` (or any llama-server on PATH) and `pip install -e '.[local]'`
+for the BGE embedder used by --fetch-pages when the sources are first collected.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+from devirag.config import RAGConfig
+from devirag.evaluate import Result, run_eval
+
+HERE = Path(__file__).parent
+RESULTS = HERE.parent / "results" / "bench"
+
+
+def load_models(path: Path) -> list[dict]:
+    models = []
+    for line in path.read_text().splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        name, repo, file, *notes = line.split("\t")
+        models.append(
+            {"name": name, "repo": repo, "file": file, "notes": notes[0] if notes else ""}
+        )
+    return models
+
+
+def cached_path(repo: str, file: str) -> Path | None:
+    from huggingface_hub import hf_hub_download
+
+    try:
+        return Path(hf_hub_download(repo, file, local_files_only=True))
+    except Exception:
+        return None
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class PeakRSS(threading.Thread):
+    """Samples a process's resident memory (includes the memory-mapped weights it uses)."""
+
+    def __init__(self, pid: int):
+        super().__init__(daemon=True)
+        self.pid, self.peak_kb, self._stop = pid, 0, threading.Event()
+
+    def run(self) -> None:
+        while not self._stop.is_set():
+            out = subprocess.run(
+                ["ps", "-o", "rss=", "-p", str(self.pid)], capture_output=True, text=True
+            )
+            if out.stdout.strip():
+                self.peak_kb = max(self.peak_kb, int(out.stdout.strip()))
+            self._stop.wait(0.5)
+
+    def stop(self) -> float:
+        self._stop.set()
+        return self.peak_kb / 1024 / 1024  # GB
+
+
+def start_server(
+    gguf: Path, port: int, log: Path, ctx: int, reasoning_budget: int
+) -> subprocess.Popen:
+    cmd = [
+        shutil.which("llama-server") or "llama-server",
+        "-m", str(gguf),
+        "--host", "127.0.0.1", "--port", str(port),
+        "-c", str(ctx), "-np", "1", "-ngl", "999", "-fa", "auto",
+        "--jinja", "--reasoning-format", "deepseek",
+        "--reasoning-budget", str(reasoning_budget),
+        "--no-webui",
+    ]  # fmt: skip
+    fh = log.open("w")
+    return subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT)
+
+
+def wait_healthy(port: int, proc: subprocess.Popen, timeout: float = 600) -> float:
+    t0 = time.perf_counter()
+    while time.perf_counter() - t0 < timeout:
+        if proc.poll() is not None:
+            raise RuntimeError(f"llama-server exited with code {proc.returncode}")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
+                if r.status == 200:
+                    return time.perf_counter() - t0
+        except Exception:
+            pass
+        time.sleep(1)
+    raise TimeoutError("llama-server did not become healthy")
+
+
+def summarize(rows: list[dict]) -> str:
+    head = (
+        "| model | size | load s | peak RSS GB | gen tok/s | prompt tok/s | avg latency s "
+        "| keyword recall | cites | valid cites | correct declines | errors |\n"
+        "|---|---|---|---|---|---|---|---|---|---|---|---|"
+    )
+    lines = [head]
+    for r in rows:
+        lines.append(
+            f"| {r['name']} | {r['size_gb']:.2f} GB | {r.get('load_s', 0):.0f} | "
+            f"{r.get('peak_rss_gb', 0):.1f} | {_f(r.get('gen_tps'))} | {_f(r.get('prompt_tps'))} | "
+            f"{_f(r.get('latency'))} | {_p(r.get('recall'))} | {_p(r.get('cites'))} | "
+            f"{_p(r.get('valid'))} | {_p(r.get('declines'))} | {r.get('errors', '-')} |"
+        )
+    return "\n".join(lines)
+
+
+def _f(v):
+    return "-" if v is None else f"{v:.1f}"
+
+
+def _p(v):
+    return "-" if v is None else f"{100 * v:.0f}%"
+
+
+def aggregate(results: list[Result]) -> dict:
+    ok = [r for r in results if not r.error]
+    answerable = [r for r in ok if r.correct_decline is None and r.n_sources > 0]
+    unans = [r for r in ok if r.correct_decline is not None]
+
+    def mean(xs):
+        xs = [x for x in xs if x is not None]
+        return sum(xs) / len(xs) if xs else None
+
+    return {
+        "n": len(results),
+        "errors": len(results) - len(ok),
+        "latency": mean([r.latency for r in ok]),
+        "gen_tps": mean([r.gen_tokens_per_s for r in ok]),
+        "prompt_tps": mean([r.prompt_tokens_per_s for r in ok]),
+        "recall": mean([r.keyword_recall for r in answerable]),
+        "cites": mean([float(r.cited) for r in answerable]),
+        "valid": mean([float(r.citations_valid) for r in ok]),
+        "declines": mean([float(r.correct_decline) for r in unans]),
+        "reasoning_chars": mean([r.reasoning_chars for r in ok]),
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("only", nargs="*", help="model names from models.tsv (default: all downloaded)")
+    ap.add_argument("--models", default=str(HERE / "models.tsv"))
+    ap.add_argument("--questions", default=str(HERE / "questions.jsonl"))
+    ap.add_argument("--sources", default=str(RESULTS / "sources.json"))
+    ap.add_argument("--ctx", type=int, default=8192)
+    ap.add_argument("--max-new-tokens", type=int, default=2048)
+    ap.add_argument(
+        "--reasoning-budget",
+        type=int,
+        default=1024,
+        help="max thinking tokens for reasoning models (-1 unlimited, 0 off)",
+    )
+    args = ap.parse_args()
+
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    (RESULTS / "logs").mkdir(exist_ok=True)
+    models = [m for m in load_models(Path(args.models)) if not args.only or m["name"] in args.only]
+    base = RAGConfig(
+        retrieval_mode="web", fetch_pages=True, llm_backend="openai",
+        max_new_tokens=args.max_new_tokens, temperature=0.6, top_p=0.95, request_timeout=600,
+    )  # fmt: skip
+
+    summary_path = RESULTS / "summary.json"
+    summary: dict[str, dict] = json.loads(summary_path.read_text()) if summary_path.exists() else {}
+
+    for m in models:
+        gguf = cached_path(m["repo"], m["file"])
+        if gguf is None:
+            print(f"skip {m['name']}: not downloaded yet ({m['repo']}/{m['file']})")
+            continue
+        size_gb = gguf.stat().st_size / 1e9
+        port = free_port()
+        print(f"\n=== {m['name']} ({size_gb:.2f} GB) on :{port}", flush=True)
+        proc = start_server(
+            gguf, port, RESULTS / "logs" / f"{m['name']}.log", args.ctx, args.reasoning_budget
+        )
+        rss = PeakRSS(proc.pid)
+        rss.start()
+        row = {"name": m["name"], "file": m["file"], "size_gb": size_gb, "notes": m["notes"]}
+        try:
+            row["load_s"] = wait_healthy(port, proc)
+            results = run_eval(
+                args.questions, [f"{m['name']}@http://127.0.0.1:{port}/v1"], base,
+                out_path=RESULTS / f"{m['name']}.jsonl", sources_path=args.sources,
+            )  # fmt: skip
+            row.update(aggregate(results))
+        except Exception as e:
+            row["errors"] = f"{type(e).__name__}: {e}"
+            print(f"  FAILED: {row['errors']}", file=sys.stderr)
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            row["peak_rss_gb"] = rss.stop()
+        summary[m["name"]] = row
+        summary_path.write_text(json.dumps(summary, indent=1))
+
+    order = [m["name"] for m in load_models(Path(args.models))]
+    rows = [summary[n] for n in order if n in summary]
+    (RESULTS / "summary.md").write_text(summarize(rows) + "\n")
+    print("\n" + summarize(rows))
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+    main()

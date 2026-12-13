@@ -52,6 +52,9 @@ class Result:
     correct_decline: bool | None
     error: str = ""
     n_sources: int = 0
+    completion_tokens: int | None = None
+    gen_tokens_per_s: float | None = None
+    prompt_tokens_per_s: float | None = None
 
 
 def citation_check(answer: str, n_sources: int) -> tuple[bool, bool]:
@@ -152,6 +155,10 @@ def run_eval(
             try:
                 c = complete(llm, messages)
                 res = score(llm.name, q, c.answer, c.reasoning, time.perf_counter() - t0, len(used))
+                stats = getattr(llm, "last_stats", {}) or {}
+                res.completion_tokens = stats.get("completion_tokens", stats.get("predicted_n"))
+                res.gen_tokens_per_s = stats.get("predicted_per_second")
+                res.prompt_tokens_per_s = stats.get("prompt_per_second")
             except Exception as e:
                 res = Result(
                     llm.name,

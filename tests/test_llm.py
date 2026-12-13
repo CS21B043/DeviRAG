@@ -102,3 +102,20 @@ def test_openai_backend_reasoning_field_and_inline_think():
     body = seen[0]
     assert body["model"] == "m" and body["max_tokens"] == 77 and body["stream"] is True
     assert body["reasoning_effort"] == "low"  # extra_body passthrough
+
+
+def test_openai_backend_records_usage_and_llamacpp_timings():
+    seen: list = []
+    final = {
+        "id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m", "choices": [],
+        "usage": {"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150},
+        "timings": {"prompt_n": 120, "prompt_per_second": 410.5, "predicted_n": 30,
+                    "predicted_per_second": 42.25},
+    }  # fmt: skip
+    llm = make_llm([_chunk({"content": "Hi [1]"}), final], seen)
+    assert complete(llm, [{"role": "user", "content": "q"}]).answer == "Hi [1]"
+    assert llm.last_stats == {
+        "prompt_tokens": 120, "completion_tokens": 30, "prompt_per_second": 410.5,
+        "predicted_per_second": 42.25, "prompt_n": 120, "predicted_n": 30,
+    }  # fmt: skip
+    assert seen[0]["stream_options"] == {"include_usage": True}
