@@ -1,0 +1,6 @@
+{"question": "When did the first Chennai Metro line open, and between which stations?", "expect": ["2015", "Alandur", "Koyambedu"]}
+{"question": "What year did the Indian Institute of Technology Tirupati start classes?", "expect": ["2015"]}
+{"question": "What does HNSW stand for in vector search?", "expect": ["Hierarchical", "Navigable", "Small World"]}
+{"question": "Who wrote the novel Ponniyin Selvan?", "expect": ["Kalki"]}
+{"question": "In which year did Chandrayaan-3 land on the Moon?", "expect": ["2023"]}
+{"question": "What was the exact number of visitors to the Marina Beach lighthouse on 3 March 2019?", "unanswerable": true}
