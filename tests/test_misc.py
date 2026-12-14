@@ -183,3 +183,38 @@ def test_relative_redirect_links_are_dropped(monkeypatch):
     monkeypatch.setattr(web, "search", fake_search)
     hits = asyncio.run(WebRetriever(RAGConfig(retrieval_mode="web")).retrieve("q"))
     assert [h.doc.source for h in hits] == ["https://ok.example/page"]
+
+
+def test_cited_numbers_formats():
+    from devirag.evaluate import cited_numbers
+
+    assert cited_numbers("a [1][3] b [2, 4] c [5-7] d [8–9]") == [1, 3, 2, 4, 5, 6, 7, 8, 9]
+    assert cited_numbers("no cites, [x] or [2023 data]") == []
+
+
+def test_number_normalisation_in_recall():
+    r = score("m", {"question": "q", "expect": ["2637"]}, "It is 2,637 m tall [1].", "", 1.0, 1)
+    assert r.keyword_recall == 1.0
+
+
+def test_grounded_requires_cited_sources_to_hold_the_answer():
+    q = {"question": "q", "expect": ["Kalki"]}
+    sources = ["Ponniyin Selvan was written by Kalki Krishnamurthy.", "Unrelated page."]
+    assert score("m", q, "Kalki wrote it [1].", "", 1.0, 2, sources).grounded is True
+    assert score("m", q, "Kalki wrote it [2].", "", 1.0, 2, sources).grounded is False
+    assert score("m", q, "Kalki wrote it.", "", 1.0, 2, sources).grounded is False
+    assert score("m", q, "Kalki wrote it [1].", "", 1.0, 2).grounded is None
+
+
+def test_partial_and_false_premise_kinds():
+    partial = {"question": "q", "kind": "partial", "expect": ["Thimphu"]}
+    r = score(
+        "m", partial, "Thimphu [1]; the 1990 population isn't given in the sources.", "", 1, 1
+    )
+    assert r.kind == "partial" and r.keyword_recall == 1.0 and r.correct_decline is True
+    r = score("m", partial, "Thimphu [1], population 42,000.", "", 1, 1)
+    assert r.correct_decline is False
+
+    fp = {"question": "q", "kind": "false_premise", "expect": ["south"]}
+    r = score("m", fp, "It actually landed near the south pole [1].", "", 1, 1)
+    assert r.kind == "false_premise" and r.keyword_recall == 1.0 and r.correct_decline is None

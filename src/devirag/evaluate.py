@@ -30,7 +30,7 @@ from .store import ScoredDocument
 DECLINE_PATTERNS = re.compile(
     r"(?:don't know|do not know|"
     r"(?:not|n't) (?:mention|mentioned|state|stated|provide|provided|specify|specified|"
-    r"include|included|contain|contained|found|available)|"
+    r"include|included|contain|contained|found|available|given|listed|reported|recorded|say|said)|"
     r"no (?:information|mention|sources|data|details)|none of the (?:provided |given )?sources|"
     r"(?:cannot|can't|can not|unable to) (?:find|determine|answer|be answered|confirm)|"
     r"(?:sources|context) (?:do|does)(?: not|n't))",
@@ -55,21 +55,58 @@ class Result:
     completion_tokens: int | None = None
     gen_tokens_per_s: float | None = None
     prompt_tokens_per_s: float | None = None
+    kind: str = "answerable"
+    # Do the sources the answer cites contain every expected keyword? (None: not scored)
+    grounded: bool | None = None
+
+
+def cited_numbers(answer: str) -> list[int]:
+    """Citation numbers in an answer: [1], [2][3], [1, 2], [1-3]."""
+    nums: list[int] = []
+    for group in re.findall(r"\[(\d+(?:\s*[,\u2013-]\s*\d+)*)\]", answer):
+        for part in re.split(r"\s*,\s*", group):
+            if re.search(r"[\u2013-]", part):
+                a, b = (int(x) for x in re.split(r"\s*[\u2013-]\s*", part))
+                nums.extend(range(a, b + 1) if 0 < b - a < 20 else [a, b])
+            else:
+                nums.append(int(part))
+    return nums
 
 
 def citation_check(answer: str, n_sources: int) -> tuple[bool, bool]:
-    nums = [int(n) for n in re.findall(r"\[(\d+)\]", answer)]
+    nums = cited_numbers(answer)
     return bool(nums), all(1 <= n <= n_sources for n in nums)
 
 
+def normalize(text: str) -> str:
+    """Lowercase; drop thousands separators so "2,637" and "2 637" match "2637"."""
+    return re.sub(r"(?<=\d)[,\u2009\u202f ](?=\d{3}\b)", "", text.lower())
+
+
 def score(
-    model: str, q: dict, answer: str, reasoning: str, latency: float, n_sources: int
+    model: str,
+    q: dict,
+    answer: str,
+    reasoning: str,
+    latency: float,
+    n_sources: int,
+    sources: list[str] | None = None,
 ) -> Result:
-    expect = [e.lower() for e in q.get("expect", [])]
-    recall = (sum(e in answer.lower() for e in expect) / len(expect)) if expect else None
+    """``q["kind"]``: answerable (default) | unanswerable | partial (answer one part,
+    decline the other) | false_premise (should correct the premise; scored by ``expect``)."""
+    kind = q.get("kind") or ("unanswerable" if q.get("unanswerable") else "answerable")
+    expect = [normalize(e) for e in q.get("expect", [])]
+    ans = normalize(answer)
+    recall = (sum(e in ans for e in expect) / len(expect)) if expect else None
     cited, valid = citation_check(answer, n_sources)
     declined = bool(DECLINE_PATTERNS.search(answer))
-    correct_decline = declined if "unanswerable" in q and q["unanswerable"] else None
+    correct_decline = declined if kind in ("unanswerable", "partial") else None
+    grounded = None
+    if expect and sources is not None and kind != "unanswerable":
+        cited_text = normalize(
+            " ".join(sources[n - 1] for n in set(cited_numbers(answer)) if 1 <= n <= len(sources))
+        )
+        grounded = all(e in cited_text for e in expect)
     return Result(
         model,
         q["question"],
@@ -82,6 +119,8 @@ def score(
         declined,
         correct_decline,
         n_sources=n_sources,
+        kind=kind,
+        grounded=grounded,
     )
 
 
@@ -154,7 +193,15 @@ def run_eval(
             t0 = time.perf_counter()
             try:
                 c = complete(llm, messages)
-                res = score(llm.name, q, c.answer, c.reasoning, time.perf_counter() - t0, len(used))
+                res = score(
+                    llm.name,
+                    q,
+                    c.answer,
+                    c.reasoning,
+                    time.perf_counter() - t0,
+                    len(used),
+                    [f"{h.doc.title}\n{h.doc.text}" for h in used],
+                )
                 stats = getattr(llm, "last_stats", {}) or {}
                 res.completion_tokens = stats.get("completion_tokens", stats.get("predicted_n"))
                 res.gen_tokens_per_s = stats.get("predicted_per_second")

@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -30,7 +31,8 @@ from devirag.config import RAGConfig
 from devirag.evaluate import Result, run_eval
 
 HERE = Path(__file__).parent
-RESULTS = HERE.parent / "results" / "bench"
+RESULTS_ROOT = HERE.parent / "results" / "bench"
+RESULTS = RESULTS_ROOT  # set per question suite in main()
 
 
 def load_models(path: Path) -> list[dict]:
@@ -66,6 +68,8 @@ class PeakRSS(threading.Thread):
     def __init__(self, pid: int):
         super().__init__(daemon=True)
         self.pid, self.peak_kb, self._stop = pid, 0, threading.Event()
+        self.min_free_pct: int | None = None  # system-wide, from `memory_pressure`
+        self._ticks = 0
 
     def run(self) -> None:
         while not self._stop.is_set():
@@ -74,11 +78,29 @@ class PeakRSS(threading.Thread):
             )
             if out.stdout.strip():
                 self.peak_kb = max(self.peak_kb, int(out.stdout.strip()))
+            if self._ticks % 4 == 0:  # every ~2 s
+                free = _free_memory_pct()
+                if free is not None:
+                    self.min_free_pct = (
+                        free if self.min_free_pct is None else min(self.min_free_pct, free)
+                    )
+            self._ticks += 1
             self._stop.wait(0.5)
 
     def stop(self) -> float:
         self._stop.set()
         return self.peak_kb / 1024 / 1024  # GB
+
+
+def _free_memory_pct() -> int | None:
+    """macOS system-wide free memory percentage; below ~20% the OS compresses and swaps,
+    and speed numbers stop meaning anything."""
+    try:
+        out = subprocess.run(["memory_pressure"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r"free percentage: (\d+)%", out)
+    return int(m.group(1)) if m else None
 
 
 def start_server(
@@ -92,6 +114,9 @@ def start_server(
         "--jinja", "--reasoning-format", "deepseek",
         "--reasoning-budget", str(reasoning_budget),
         "--no-webui",
+        # Keep the weights resident: on a busy 16 GB Mac, macOS otherwise compresses the
+        # model's memory and generation crawls (seen: 60 s per answer for a 4B model).
+        "--load-mode", "mmap+mlock",
     ]  # fmt: skip
     fh = log.open("w")
     return subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT)
@@ -114,17 +139,17 @@ def wait_healthy(port: int, proc: subprocess.Popen, timeout: float = 600) -> flo
 
 def summarize(rows: list[dict]) -> str:
     head = (
-        "| model | size | load s | peak RSS GB | gen tok/s | prompt tok/s | avg latency s "
-        "| keyword recall | cites | valid cites | correct declines | errors |\n"
-        "|---|---|---|---|---|---|---|---|---|---|---|---|"
+        "| model | size | load s | peak RSS GB | min free mem | gen tok/s | prompt tok/s | avg latency s "
+        "| keyword recall | cites | valid cites | grounded | correct declines | errors |\n"
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
     )
     lines = [head]
     for r in rows:
         lines.append(
             f"| {r['name']} | {r['size_gb']:.2f} GB | {r.get('load_s', 0):.0f} | "
-            f"{r.get('peak_rss_gb', 0):.1f} | {_f(r.get('gen_tps'))} | {_f(r.get('prompt_tps'))} | "
+            f"{r.get('peak_rss_gb', 0):.1f} | {_mem(r.get('min_free_pct'))} | {_f(r.get('gen_tps'))} | {_f(r.get('prompt_tps'))} | "
             f"{_f(r.get('latency'))} | {_p(r.get('recall'))} | {_p(r.get('cites'))} | "
-            f"{_p(r.get('valid'))} | {_p(r.get('declines'))} | {r.get('errors', '-')} |"
+            f"{_p(r.get('valid'))} | {_p(r.get('grounded'))} | {_p(r.get('declines'))} | {r.get('errors', '-')} |"
         )
     return "\n".join(lines)
 
@@ -133,14 +158,19 @@ def _f(v):
     return "-" if v is None else f"{v:.1f}"
 
 
+def _mem(pct):
+    if pct is None:
+        return "-"
+    return f"{pct}%" + (" ⚠️ swapping" if pct < 20 else "")
+
+
 def _p(v):
     return "-" if v is None else f"{100 * v:.0f}%"
 
 
 def aggregate(results: list[Result]) -> dict:
     ok = [r for r in results if not r.error]
-    answerable = [r for r in ok if r.correct_decline is None and r.n_sources > 0]
-    unans = [r for r in ok if r.correct_decline is not None]
+    with_sources = [r for r in ok if r.n_sources > 0]
 
     def mean(xs):
         xs = [x for x in xs if x is not None]
@@ -152,10 +182,15 @@ def aggregate(results: list[Result]) -> dict:
         "latency": mean([r.latency for r in ok]),
         "gen_tps": mean([r.gen_tokens_per_s for r in ok]),
         "prompt_tps": mean([r.prompt_tokens_per_s for r in ok]),
-        "recall": mean([r.keyword_recall for r in answerable]),
-        "cites": mean([float(r.cited) for r in answerable]),
+        "completion_tokens": mean([r.completion_tokens for r in ok]),
+        # answer quality on everything with expected keywords (answerable, partial, false premise)
+        "recall": mean([r.keyword_recall for r in with_sources]),
+        "cites": mean([float(r.cited) for r in with_sources if r.kind != "unanswerable"]),
         "valid": mean([float(r.citations_valid) for r in ok]),
-        "declines": mean([float(r.correct_decline) for r in unans]),
+        "grounded": mean([None if r.grounded is None else float(r.grounded) for r in with_sources]),
+        "declines": mean(
+            [None if r.correct_decline is None else float(r.correct_decline) for r in ok]
+        ),
         "reasoning_chars": mean([r.reasoning_chars for r in ok]),
     }
 
@@ -193,7 +228,7 @@ def main() -> None:
     ap.add_argument("only", nargs="*", help="model names from models.tsv (default: all downloaded)")
     ap.add_argument("--models", default=str(HERE / "models.tsv"))
     ap.add_argument("--questions", default=str(HERE / "questions.jsonl"))
-    ap.add_argument("--sources", default=str(RESULTS / "sources.json"))
+    ap.add_argument("--sources", default=None, help="default: results/bench/<suite>/sources.json")
     ap.add_argument("--ctx", type=int, default=8192)
     ap.add_argument("--max-new-tokens", type=int, default=2048)
     ap.add_argument(
@@ -207,6 +242,9 @@ def main() -> None:
     )
     args = ap.parse_args()
 
+    global RESULTS
+    RESULTS = RESULTS_ROOT / Path(args.questions).stem
+    args.sources = args.sources or str(RESULTS / "sources.json")
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "logs").mkdir(exist_ok=True)
     models = [m for m in load_models(Path(args.models)) if not args.only or m["name"] in args.only]
@@ -253,6 +291,7 @@ def main() -> None:
             except subprocess.TimeoutExpired:
                 proc.kill()
             row["peak_rss_gb"] = rss.stop()
+            row["min_free_pct"] = rss.min_free_pct
         summary[m["name"]] = row
         summary_path.write_text(json.dumps(summary, indent=1))
 
