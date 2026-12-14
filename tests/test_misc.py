@@ -218,3 +218,11 @@ def test_partial_and_false_premise_kinds():
     fp = {"question": "q", "kind": "false_premise", "expect": ["south"]}
     r = score("m", fp, "It actually landed near the south pole [1].", "", 1, 1)
     assert r.kind == "false_premise" and r.keyword_recall == 1.0 and r.correct_decline is None
+
+
+def test_decline_detected_through_markdown_emphasis():
+    from devirag.evaluate import is_decline
+
+    assert is_decline("The provided sources do **not** contain any information about it.")
+    assert is_decline("The sources provided do *not* contain specific data on that.")
+    assert not is_decline("Thimphu is the capital [1].")

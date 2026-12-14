@@ -60,6 +60,12 @@ class Result:
     grounded: bool | None = None
 
 
+def is_decline(answer: str) -> bool:
+    """Does the answer say the sources lack the information? Markdown emphasis is
+    ignored: models often write "the sources do **not** contain"."""
+    return bool(DECLINE_PATTERNS.search(re.sub(r"[*_`]+", "", answer)))
+
+
 def cited_numbers(answer: str) -> list[int]:
     """Citation numbers in an answer: [1], [2][3], [1, 2], [1-3]."""
     nums: list[int] = []
@@ -99,7 +105,7 @@ def score(
     ans = normalize(answer)
     recall = (sum(e in ans for e in expect) / len(expect)) if expect else None
     cited, valid = citation_check(answer, n_sources)
-    declined = bool(DECLINE_PATTERNS.search(answer))
+    declined = is_decline(answer)
     correct_decline = declined if kind in ("unanswerable", "partial") else None
     grounded = None
     if expect and sources is not None and kind != "unanswerable":

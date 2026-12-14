@@ -25,10 +25,12 @@ import sys
 import threading
 import time
 import urllib.request
+from dataclasses import asdict
 from pathlib import Path
 
 from devirag.config import RAGConfig
-from devirag.evaluate import Result, run_eval
+from devirag.evaluate import Result, load_sources, run_eval, score
+from devirag.prompts import build_messages
 
 HERE = Path(__file__).parent
 RESULTS_ROOT = HERE.parent / "results" / "bench"
@@ -117,6 +119,9 @@ def start_server(
         # Keep the weights resident: on a busy 16 GB Mac, macOS otherwise compresses the
         # model's memory and generation crawls (seen: 60 s per answer for a 4B model).
         "--load-mode", "mmap+mlock",
+        # No prompt cache: it keeps ~1 GB of state per past prompt in RAM (default cap
+        # 8 GB). Every benchmark prompt is different, so it only causes memory pressure.
+        "--cache-ram", "0",
     ]  # fmt: skip
     fh = log.open("w")
     return subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT)
@@ -195,6 +200,43 @@ def aggregate(results: list[Result]) -> dict:
     }
 
 
+def rescore(questions: Path, sources: Path, config: RAGConfig, models_path: Path) -> None:
+    """Re-score every saved answer in this suite with the current scorer. The sources each
+    answer saw are rebuilt exactly as run_eval built them; timings and memory are kept."""
+    qs = {q["question"]: q for q in map(json.loads, questions.read_text().splitlines()) if q}
+    cache = load_sources(sources)
+    summary_path = RESULTS / "summary.json"
+    summary = json.loads(summary_path.read_text()) if summary_path.exists() else {}
+    for out in sorted(RESULTS.glob("*.jsonl")):
+        old = [Result(**json.loads(line)) for line in out.read_text().splitlines() if line]
+        new = []
+        for r in old:
+            q = qs.get(r.question)
+            if q is None or r.error:
+                new.append(r)
+                continue
+            _, used = build_messages(
+                r.question, cache.get(r.question, []), config.max_context_chars
+            )
+            texts = [f"{h.doc.title}\n{h.doc.text}" for h in used]
+            s = score(r.model, q, r.answer, "", r.latency, r.n_sources, texts)
+            s.reasoning_chars = r.reasoning_chars
+            s.completion_tokens = r.completion_tokens
+            s.gen_tokens_per_s = r.gen_tokens_per_s
+            s.prompt_tokens_per_s = r.prompt_tokens_per_s
+            new.append(s)
+        out.write_text("".join(json.dumps(asdict(r)) + "\n" for r in new))
+        name = out.stem
+        if name in summary and not isinstance(summary[name].get("errors"), str):
+            summary[name].update(aggregate(new))
+        print(f"rescored {name}: {len(new)} answers")
+    summary_path.write_text(json.dumps(summary, indent=1))
+    order = [m["name"] for m in load_models(models_path)]
+    rows = [summary[n] for n in order if n in summary]
+    (RESULTS / "summary.md").write_text(summarize(rows) + "\n")
+    print(summarize(rows))
+
+
 def prepare_sources(questions: Path, sources: Path, config: RAGConfig, passes: int = 3) -> None:
     """Retrieve sources for every question (retrying empty ones on later passes, since free
     web search rate-limits) and freeze them in ``sources``."""
@@ -240,6 +282,11 @@ def main() -> None:
     ap.add_argument(
         "--prepare-only", action="store_true", help="only collect and freeze the sources, then exit"
     )
+    ap.add_argument(
+        "--rescore",
+        action="store_true",
+        help="re-score saved answers with the current scorer (no models are run)",
+    )
     args = ap.parse_args()
 
     global RESULTS
@@ -255,6 +302,9 @@ def main() -> None:
 
     if args.prepare_only:
         prepare_sources(Path(args.questions), Path(args.sources), base)
+        return
+    if args.rescore:
+        rescore(Path(args.questions), Path(args.sources), base, Path(args.models))
         return
 
     summary_path = RESULTS / "summary.json"
