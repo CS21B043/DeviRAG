@@ -226,3 +226,24 @@ def test_decline_detected_through_markdown_emphasis():
     assert is_decline("The provided sources do **not** contain any information about it.")
     assert is_decline("The sources provided do *not* contain specific data on that.")
     assert not is_decline("Thimphu is the capital [1].")
+
+
+def test_unicode_spacing_and_lenticular_citations():
+    from devirag.evaluate import cited_numbers
+
+    q = {"question": "q", "expect": ["Tamil Nadu", "long-running"]}
+    r = score("m", q, "A long‑running dispute in Tamil Nadu【1】.", "", 1.0, 1)
+    assert r.keyword_recall == 1.0 and r.cited and r.citations_valid
+    assert cited_numbers("【2】") == [2]
+
+
+def test_decline_phrasings():
+    from devirag.evaluate import is_decline
+
+    for t in [
+        "The sources don’t mention it.",
+        "It isn’t given in the sources.",
+        "The provided sources lack this information.",
+    ]:
+        assert is_decline(t), t
+    assert not is_decline("The region lacks water, so farming depends on the Kaveri [1].")

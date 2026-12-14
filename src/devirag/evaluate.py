@@ -17,6 +17,7 @@ import dataclasses
 import json
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,7 +34,7 @@ DECLINE_PATTERNS = re.compile(
     r"include|included|contain|contained|found|available|given|listed|reported|recorded|say|said)|"
     r"no (?:information|mention|sources|data|details)|none of the (?:provided |given )?sources|"
     r"(?:cannot|can't|can not|unable to) (?:find|determine|answer|be answered|confirm)|"
-    r"(?:sources|context) (?:do|does)(?: not|n't))",
+    r"(?:sources|context) (?:do|does)(?: not|n't)|(?:sources|context) lacks?\b)",
     re.I,
 )
 
@@ -61,13 +62,19 @@ class Result:
 
 
 def is_decline(answer: str) -> bool:
-    """Does the answer say the sources lack the information? Markdown emphasis is
-    ignored: models often write "the sources do **not** contain"."""
-    return bool(DECLINE_PATTERNS.search(re.sub(r"[*_`]+", "", answer)))
+    """Does the answer say the sources lack the information? Markdown emphasis and curly
+    apostrophes are ignored: models write "the sources do **not** contain", "don\u2019t"."""
+    text = re.sub(r"[*_`]+", "", answer).replace("\u2019", "'")
+    return bool(DECLINE_PATTERNS.search(text))
+
+
+_DASHES = str.maketrans({c: "-" for c in "\u2010\u2011\u2012\u2013\u2014\u2212"})
 
 
 def cited_numbers(answer: str) -> list[int]:
-    """Citation numbers in an answer: [1], [2][3], [1, 2], [1-3]."""
+    """Citation numbers in an answer: [1], [2][3], [1, 2], [1-3], and 【1】 as some models
+    write them."""
+    answer = answer.replace("\u3010", "[").replace("\u3011", "]")
     nums: list[int] = []
     for group in re.findall(r"\[(\d+(?:\s*[,\u2013-]\s*\d+)*)\]", answer):
         for part in re.split(r"\s*,\s*", group):
@@ -85,8 +92,10 @@ def citation_check(answer: str, n_sources: int) -> tuple[bool, bool]:
 
 
 def normalize(text: str) -> str:
-    """Lowercase; drop thousands separators so "2,637" and "2 637" match "2637"."""
-    return re.sub(r"(?<=\d)[,\u2009\u202f ](?=\d{3}\b)", "", text.lower())
+    """Compare text the way a reader would: Unicode-normalised (no-break spaces, the
+    non-breaking hyphen), lowercase, and without thousands separators ("2,637" == "2637")."""
+    text = unicodedata.normalize("NFKC", text).translate(_DASHES).lower()
+    return re.sub(r"(?<=\d)[, ](?=\d{3}\b)", "", text)
 
 
 def score(
