@@ -28,6 +28,12 @@ carries over its plan, with each item's current status.
 
 - [ ] **Model comparison** with `devirag eval`: Inkling 2 Mini, Qwen, Gemma, and the old
       DeepSeek-R1-Distill-Qwen-1.5B / EXAONE-Deep-2.4B baselines. Needs a public question set.
+- [ ] **Normalise citations in answers**: some models cite as 【1】 or [1, 2] / [1-3]
+  instead of [1][2]. The eval scorer already reads these; the answer text should be
+  rewritten to [n] form so CLI/UI links work for every model.
+- [ ] **Citation precision**: the benchmark's "grounded" check shows models citing the
+  wrong source for a correct fact (Granite 4.1 8B: right date, source [3] instead of [5]).
+  Options: re-check each cited claim against its source and re-point or drop the cite.
 - [ ] **Reranker**: a cross-encoder (e.g. bge-reranker) over fused hits before prompting.
 - [ ] **Diffusion LLM option** (v1.0.2, LLaDA): the notebook notes say this was tried, but
       the code isn't in the saved version. Re-add as a backend if it's still worth it.

@@ -144,7 +144,7 @@ def wait_healthy(port: int, proc: subprocess.Popen, timeout: float = 600) -> flo
 
 def summarize(rows: list[dict]) -> str:
     head = (
-        "| model | size | load s | peak RSS GB | min free mem | gen tok/s | prompt tok/s | avg latency s "
+        "| model | size | load s | peak RSS GB | min free mem | gen tok/s | prompt tok/s | median latency s "
         "| keyword recall | cites | valid cites | grounded | correct declines | errors |\n"
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
     )
@@ -181,12 +181,21 @@ def aggregate(results: list[Result]) -> dict:
         xs = [x for x in xs if x is not None]
         return sum(xs) / len(xs) if xs else None
 
+    # Timings use the median: one answer stalled by system sleep or memory pressure
+    # (seen: 570 s instead of 40 s) would otherwise dominate the average.
+    def median(xs):
+        xs = sorted(x for x in xs if x is not None)
+        if not xs:
+            return None
+        mid = len(xs) // 2
+        return xs[mid] if len(xs) % 2 else (xs[mid - 1] + xs[mid]) / 2
+
     return {
         "n": len(results),
         "errors": len(results) - len(ok),
-        "latency": mean([r.latency for r in ok]),
-        "gen_tps": mean([r.gen_tokens_per_s for r in ok]),
-        "prompt_tps": mean([r.prompt_tokens_per_s for r in ok]),
+        "latency": median([r.latency for r in ok]),
+        "gen_tps": median([r.gen_tokens_per_s for r in ok]),
+        "prompt_tps": median([r.prompt_tokens_per_s for r in ok]),
         "completion_tokens": mean([r.completion_tokens for r in ok]),
         # answer quality on everything with expected keywords (answerable, partial, false premise)
         "recall": mean([r.keyword_recall for r in with_sources]),
