@@ -114,18 +114,15 @@ citations point at real sources, and whether the model declines on `unanswerable
 Questions whose retrieval came back empty are counted under "no sources" and left out of the
 model's scores.
 
-Baseline on `examples/questions.jsonl` (web, `--fetch-pages`, Apple M4):
+`examples/questions.jsonl` (six questions) is a smoke test, not a benchmark.
 
-| model | keyword recall | cites sources | correct declines | avg latency |
-|---|---|---|---|---|
-| Qwen/Qwen3-0.6B (transformers, MPS) | 100% | 0% | 100% | 6.4 s |
-
-Six questions is a smoke test, not a benchmark.
-
-**Bigger models.** Inkling 2 Mini (26B MoE, ~3.4B active) needs roughly 18–20 GB at 4-bit,
-so it won't fit a 16 GB laptop; serve it from a larger machine or a GPU notebook (vLLM /
-llama.cpp / LM Studio all expose an OpenAI-compatible endpoint) and pass
-`inkling-2-mini@http://HOST:PORT/v1`.
+**Which local model?** [benchmarks/RESULTS.md](benchmarks/RESULTS.md) compares eleven GGUF
+models of 8 GB or less on a 16 GB Apple M4, using 41 questions including false premises and
+partly unanswerable ones. Short version: **Ministral 3 8B** (5.3 GB) answered, cited and
+declined correctly on every question at 16–22 s per answer; Qwen3.5-4B (2.9 GB) matched it
+but takes about a minute; Inkling 2 Mini also scored perfectly at 1.6-bit (7.8 GB) but leaves
+a 16 GB machine almost no free memory. If you serve with llama-server on a 16 GB Mac, start it
+with `--cache-ram 0`: its prompt cache can otherwise grow to 8 GB and push the machine into swap.
 
 ## Configuration
 

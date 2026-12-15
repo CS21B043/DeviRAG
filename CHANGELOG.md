@@ -21,6 +21,13 @@ means before 1.0).
   `/v1/embeddings` endpoint; model-specific query/document prefixes chosen automatically.
 - Polite crawler (robots.txt, per-host rate limit) writing JSONL for `ingest`.
 - `devirag eval`: compare models on identical retrieved sources (`--sources` cache).
+- Eval scoring: question kinds (`unanswerable`, `partial`, `false_premise`), a `grounded`
+  check (the cited sources contain the facts the answer states), expected-answer
+  alternatives, and tolerant matching (Unicode spacing, thousands separators, `[1, 2]`,
+  `[1-3]` and `【1】` citations, declines written with markdown emphasis or curly quotes).
+- Local model benchmark: `benchmarks/run_llamacpp.py` (llama-server, frozen sources,
+  memory-pressure flag, `--rescore`), a basic and a hard question set, and results for
+  eleven GGUF models in `benchmarks/RESULTS.md`.
 - Optional extras `corpus`, `local`, `pdf`, `quant`, `all`; the default install has no
   PyTorch or ChromaDB.
 - Apache-2.0 licence, CI, public-API snapshot test.
