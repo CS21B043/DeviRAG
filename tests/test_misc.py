@@ -247,3 +247,15 @@ def test_decline_phrasings():
     ]:
         assert is_decline(t), t
     assert not is_decline("The region lacks water, so farming depends on the Kaveri [1].")
+
+
+def test_expect_alternatives_and_declines_are_not_grounded():
+    q = {"question": "q", "expect": [["3422", "3410"]]}
+    sources = ["Tungsten melts at 3410 degrees C.", "Tungsten melts at 3,422 degrees C."]
+    r = score("m", q, "It melts at 3410 °C [1].", "", 1.0, 2, sources)
+    assert r.keyword_recall == 1.0 and r.grounded is True
+    assert score("m", q, "It melts at 3410 °C [2].", "", 1.0, 2, sources).grounded is False
+
+    fp = {"question": "q", "kind": "false_premise", "expect": ["2015"]}
+    r = score("m", fp, "The provided sources do not contain the answer. [1]", "", 1, 1, ["2015"])
+    assert r.keyword_recall == 0.0 and r.grounded is False

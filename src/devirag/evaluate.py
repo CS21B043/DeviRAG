@@ -110,18 +110,26 @@ def score(
     """``q["kind"]``: answerable (default) | unanswerable | partial (answer one part,
     decline the other) | false_premise (should correct the premise; scored by ``expect``)."""
     kind = q.get("kind") or ("unanswerable" if q.get("unanswerable") else "answerable")
-    expect = [normalize(e) for e in q.get("expect", [])]
+    # Each expected item is a keyword or a list of acceptable alternatives (sources can
+    # legitimately disagree, e.g. tungsten melts at 3422 or 3410 degrees C).
+    groups = [
+        [normalize(a) for a in (e if isinstance(e, list) else [e])] for e in q.get("expect", [])
+    ]
     ans = normalize(answer)
-    recall = (sum(e in ans for e in expect) / len(expect)) if expect else None
+    found = [next((a for a in g if a in ans), None) for g in groups]
+    recall = (sum(f is not None for f in found) / len(groups)) if groups else None
     cited, valid = citation_check(answer, n_sources)
     declined = is_decline(answer)
     correct_decline = declined if kind in ("unanswerable", "partial") else None
     grounded = None
-    if expect and sources is not None and kind != "unanswerable":
+    if groups and sources is not None and kind != "unanswerable":
+        # Every expected fact the answer states is in a source it cites. An answer that
+        # states none of them (e.g. a decline) is not grounded.
+        stated = [f for f in found if f is not None]
         cited_text = normalize(
             " ".join(sources[n - 1] for n in set(cited_numbers(answer)) if 1 <= n <= len(sources))
         )
-        grounded = all(e in cited_text for e in expect)
+        grounded = bool(stated) and all(f in cited_text for f in stated)
     return Result(
         model,
         q["question"],
