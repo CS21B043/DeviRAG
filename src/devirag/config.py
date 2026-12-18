@@ -24,7 +24,7 @@ class RAGConfig:
     # "openai": any OpenAI-compatible chat endpoint (Ollama, LM Studio, vLLM, llama.cpp
     # server, hosted APIs). "transformers": load a Hugging Face model in-process.
     llm_backend: str = "openai"
-    llm_model: str = "inkling-2-mini"
+    llm_model: str = "ministral-3:8b"  # best fast local model in benchmarks/RESULTS.md
     llm_base_url: str | None = None  # e.g. http://localhost:11434/v1 for Ollama
     llm_api_key: str | None = None  # falls back to DEVIRAG_LLM_API_KEY, then OPENAI_API_KEY
     temperature: float = 0.6

@@ -52,17 +52,19 @@ def _env(name: str, provider: str) -> str:
     return value
 
 
-# The "duckduckgo" engine is the `ddgs` metasearch library. When an attempt comes back empty
-# (usually rate limiting), the retry goes to a different set of upstream engines.
-DDGS_BACKENDS = ("auto", "brave,mojeek,yahoo", "startpage,duckduckgo,wikipedia")
+# The "duckduckgo" engine is the `ddgs` metasearch library. Its upstream engines fail in
+# different ways: rate limits ("No results found"), or result pages whose links are opaque
+# redirects ("/go/v1/<token>", seen from Brave and Google in Dec 2026) that can't be fetched.
+# Backends are tried one at a time until one returns real URLs; each retry starts one later.
+DDGS_BACKENDS = ("auto", "yahoo", "duckduckgo", "brave", "mojeek", "startpage", "wikipedia")
 
 
 async def search(
     engine: str, query: str, n: int, client: httpx.AsyncClient, attempt: int = 0
 ) -> list[SearchResult]:
     if engine == "duckduckgo":
-        backend = DDGS_BACKENDS[attempt % len(DDGS_BACKENDS)]
-        return await asyncio.to_thread(_duckduckgo, query, n, backend)
+        k = attempt % len(DDGS_BACKENDS)
+        return await asyncio.to_thread(_duckduckgo, query, n, DDGS_BACKENDS[k:] + DDGS_BACKENDS[:k])
     if engine == "brave":
         return await _brave(query, n, client)
     if engine == "searxng":
@@ -72,15 +74,28 @@ async def search(
     raise ValueError(f"Unsupported search engine: {engine}")
 
 
-def _duckduckgo(query: str, n: int, backend: str = "auto") -> list[SearchResult]:
+def _duckduckgo(
+    query: str, n: int, backends: tuple[str, ...] = DDGS_BACKENDS
+) -> list[SearchResult]:
     from ddgs import DDGS
 
-    rows = DDGS().text(query, max_results=n, backend=backend) or []
-    return [
-        SearchResult(r.get("title", ""), r.get("href", ""), r.get("body", ""))
-        for r in rows
-        if is_web_url(r.get("href", ""))
-    ][:n]
+    last_error: Exception | None = None
+    for backend in backends:
+        try:
+            rows = DDGS().text(query, max_results=n, backend=backend) or []
+        except Exception as e:  # ddgs raises DDGSException for "No results found"
+            last_error = e
+            continue
+        results = [
+            SearchResult(r.get("title", ""), r.get("href", ""), r.get("body", ""))
+            for r in rows
+            if is_web_url(r.get("href", ""))
+        ][:n]
+        if results:
+            return results
+    if last_error is not None:
+        raise last_error
+    return []
 
 
 async def _brave(query: str, n: int, client: httpx.AsyncClient) -> list[SearchResult]:

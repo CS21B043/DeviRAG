@@ -59,15 +59,25 @@ noticeably less precise than embeddings.
 
 ## Quick start
 
-Run a model locally, e.g. with [Ollama](https://ollama.com):
+Run a model locally, e.g. with [Ollama](https://ollama.com). The default model is
+Ministral 3 8B, the best fast model in the [local benchmark](benchmarks/RESULTS.md):
 
 ```bash
-ollama pull qwen3:4b
+ollama pull ministral-3:8b
 export DEVIRAG_LLM_BASE_URL=http://localhost:11434/v1
-export DEVIRAG_LLM_MODEL=qwen3:4b
 
 devirag ask "What is retrieval-augmented generation?" --mode web
 ```
+
+Or with llama.cpp, using the exact file that was benchmarked:
+
+```bash
+llama-server -hf unsloth/Ministral-3-8B-Instruct-2512-GGUF:UD-Q4_K_XL --jinja --cache-ram 0 --port 8080
+export DEVIRAG_LLM_BASE_URL=http://localhost:8080/v1
+```
+
+On a machine with less memory, `qwen3.5:4b` scored as well but is slower (it thinks first);
+set it with `DEVIRAG_LLM_MODEL`.
 
 Build a corpus and ask it (needs `[corpus]`, plus `[local]` or an embedding server):
 
@@ -84,7 +94,7 @@ From Python:
 ```python
 from devirag import DeviRAG, RAGConfig
 
-rag = DeviRAG(RAGConfig(llm_base_url="http://localhost:11434/v1", llm_model="qwen3:4b"))
+rag = DeviRAG(RAGConfig(llm_base_url="http://localhost:11434/v1"))  # ministral-3:8b
 rag.ingest(["./my-notes"])
 answer = rag.ask("What did I decide about the API design?")
 print(answer.text)
@@ -102,7 +112,7 @@ models, so differences come from the model:
 ```bash
 devirag eval examples/questions.jsonl --mode web --fetch-pages \
   --sources results/sources.json \
-  --models qwen3:4b inkling-2-mini@http://gpu-box:8000/v1 transformers:Qwen/Qwen3-0.6B \
+  --models ministral-3:8b inkling-2-mini@http://gpu-box:8000/v1 transformers:Qwen/Qwen3-0.6B \
   --out results/run.jsonl
 ```
 
@@ -133,7 +143,7 @@ Every setting is a field on `RAGConfig` (see `src/devirag/config.py`) and can be
 |---|---|---|
 | `DEVIRAG_LLM_BACKEND` | `openai` | `openai` (any compatible server) or `transformers` |
 | `DEVIRAG_LLM_BASE_URL` | – | e.g. `http://localhost:11434/v1` |
-| `DEVIRAG_LLM_MODEL` | `inkling-2-mini` | model name / HF id |
+| `DEVIRAG_LLM_MODEL` | `ministral-3:8b` | model name / HF id |
 | `DEVIRAG_LLM_API_KEY` | – | only for hosted APIs (falls back to `OPENAI_API_KEY`) |
 | `DEVIRAG_LLM_EXTRA_BODY` | `{}` | JSON merged into requests, e.g. `{"reasoning_effort":"low"}` |
 | `DEVIRAG_RETRIEVAL_MODE` | `auto` | `auto`, `vector`, `web`, `hybrid` |

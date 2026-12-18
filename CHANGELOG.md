@@ -25,6 +25,7 @@ means before 1.0).
   check (the cited sources contain the facts the answer states), expected-answer
   alternatives, and tolerant matching (Unicode spacing, thousands separators, `[1, 2]`,
   `[1-3]` and `【1】` citations, declines written with markdown emphasis or curly quotes).
+- Default model `ministral-3:8b` (Ollama tag), chosen from the local benchmark.
 - Local model benchmark: `benchmarks/run_llamacpp.py` (llama-server, frozen sources,
   memory-pressure flag, `--rescore`), a basic and a hard question set, and results for
   eleven GGUF models in `benchmarks/RESULTS.md`.

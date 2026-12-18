@@ -259,3 +259,25 @@ def test_expect_alternatives_and_declines_are_not_grounded():
     fp = {"question": "q", "kind": "false_premise", "expect": ["2015"]}
     r = score("m", fp, "The provided sources do not contain the answer. [1]", "", 1, 1, ["2015"])
     assert r.keyword_recall == 0.0 and r.grounded is False
+
+
+def test_ddgs_skips_backends_with_redirect_only_or_failing_results(monkeypatch):
+    import ddgs
+
+    from devirag import web
+
+    calls = []
+
+    class FakeDDGS:
+        def text(self, query, max_results, backend):
+            calls.append(backend)
+            if backend == "auto":
+                return [{"title": "t", "href": "/go/v1/opaque", "body": "b"}]
+            if backend == "yahoo":
+                raise ddgs.exceptions.DDGSException("No results found.")
+            return [{"title": "Real", "href": "https://example.org/a", "body": "b"}]
+
+    monkeypatch.setattr(ddgs, "DDGS", FakeDDGS)
+    out = web._duckduckgo("q", 3, ("auto", "yahoo", "duckduckgo", "brave"))
+    assert [r.url for r in out] == ["https://example.org/a"]
+    assert calls == ["auto", "yahoo", "duckduckgo"]
