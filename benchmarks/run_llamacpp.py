@@ -279,7 +279,9 @@ def main() -> None:
     ap.add_argument("only", nargs="*", help="model names from models.tsv (default: all downloaded)")
     ap.add_argument("--models", default=str(HERE / "models.tsv"))
     ap.add_argument("--questions", default=str(HERE / "questions.jsonl"))
-    ap.add_argument("--sources", default=None, help="default: benchmarks/results/<suite>/sources.json")
+    ap.add_argument(
+        "--sources", default=None, help="default: benchmarks/results/<suite>/sources.json"
+    )
     ap.add_argument("--ctx", type=int, default=8192)
     ap.add_argument("--max-new-tokens", type=int, default=2048)
     ap.add_argument(
