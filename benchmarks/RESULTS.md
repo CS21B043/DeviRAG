@@ -89,6 +89,11 @@ hard-set timings for these models.
   present in its sources.
 - Generation: temperature 0.6, top-p 0.95, up to 2,048 new tokens.
 
+Per-answer results (every answer, its scores and timings) are in
+[`results/`](results/), one JSONL file per model and question set, with `summary.md` per set.
+The frozen sources are not committed: they are text copied from other people's web pages.
+`--prepare-only` collects new ones, but the web changes, so they won't be byte-identical.
+
 Reproduce:
 
 ```bash

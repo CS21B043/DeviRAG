@@ -11,7 +11,13 @@ dist/
 .devirag/
 *.jsonl
 !examples/*.jsonl
-results/
+!benchmarks/*.jsonl
+!benchmarks/results/*/*.jsonl
+/results/
+# benchmark: answers and summaries are committed; sources (copied web-page text) and
+# server logs stay local
+benchmarks/results/*/sources.json
+benchmarks/results/*/logs/
 
 # notebooks: never commit outputs
 .ipynb_checkpoints/

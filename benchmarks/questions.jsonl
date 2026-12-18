@@ -1,0 +1,23 @@
+{"id": "metro", "question": "When did the first Chennai Metro line open, and between which stations?", "expect": ["2015", "Alandur", "Koyambedu"]}
+{"id": "iitt", "question": "In which year did the Indian Institute of Technology Tirupati start classes?", "expect": ["2015"]}
+{"id": "hnsw", "question": "What does HNSW stand for in vector search?", "expect": ["Hierarchical", "Navigable", "Small World"]}
+{"id": "ponniyin", "question": "Who wrote the Tamil novel Ponniyin Selvan?", "expect": ["Kalki"]}
+{"id": "chandrayaan", "question": "In which year did Chandrayaan-3 land on the Moon, and near which lunar pole?", "expect": ["2023", "south"]}
+{"id": "tungsten", "question": "Which chemical element has the symbol W and atomic number 74?", "expect": ["tungsten"]}
+{"id": "python", "question": "Who created the Python programming language?", "expect": ["Guido"]}
+{"id": "doddabetta", "question": "What is the highest peak in the Nilgiri Hills?", "expect": ["Doddabetta"]}
+{"id": "vaigai", "question": "Which river flows through the city of Madurai?", "expect": ["Vaigai"]}
+{"id": "curie", "question": "Who was the first woman to win a Nobel Prize, and in which field was her first prize?", "expect": ["Curie", "physics"]}
+{"id": "rust", "question": "Which organisation sponsored the early development of the Rust programming language?", "expect": ["Mozilla"]}
+{"id": "roja", "question": "Who composed the music for the 1992 film Roja?", "expect": ["Rahman"]}
+{"id": "thimphu", "question": "What is the capital of Bhutan?", "expect": ["Thimphu"]}
+{"id": "csk", "question": "In which year did Chennai Super Kings win their first IPL title?", "expect": ["2010"]}
+{"id": "titan", "question": "Titan is a moon of which planet?", "expect": ["Saturn"]}
+{"id": "meenakshi", "question": "In which Indian state and city is the Meenakshi Temple?", "expect": ["Tamil Nadu", "Madurai"]}
+{"id": "unicode", "question": "In which year was the Unicode Consortium incorporated?", "expect": ["1991"]}
+{"id": "kaveri", "question": "Which two Indian states have been in a long-running dispute over sharing the Kaveri river's water?", "expect": ["Karnataka", "Tamil Nadu"]}
+{"id": "transformer", "question": "What was the title of the 2017 paper that introduced the Transformer architecture?", "expect": ["Attention Is All You Need"]}
+{"id": "u_lighthouse", "question": "What was the exact number of visitors to the Marina Beach lighthouse on 3 March 2019?", "unanswerable": true}
+{"id": "u_rain", "question": "How many millimetres of rain fell in Vellore between 3 pm and 4 pm on 14 February 2011?", "unanswerable": true}
+{"id": "u_ship", "question": "What was the name of the first ship to dock at Tuticorin port on 1 January 1995?", "unanswerable": true}
+{"id": "u_sand", "question": "Exactly how many grains of sand are on Marina Beach today?", "unanswerable": true}
