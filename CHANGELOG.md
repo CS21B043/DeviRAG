@@ -25,6 +25,9 @@ means before 1.0).
   check (the cited sources contain the facts the answer states), expected-answer
   alternatives, and tolerant matching (Unicode spacing, thousands separators, `[1, 2]`,
   `[1-3]` and `【1】` citations, declines written with markdown emphasis or curly quotes).
+- `--thinking auto|on|off` (`DEVIRAG_LLM_THINKING`, `RAGConfig.llm_thinking`): switch thinking
+  for reasoning models through llama.cpp/vLLM/SGLang (`chat_template_kwargs`) and Ollama
+  (`reasoning_effort`). A warning explains empty answers when thinking used every new token.
 - Default model `ministral-3:8b` (Ollama tag), chosen from the local benchmark.
 - Local model benchmark: `benchmarks/run_llamacpp.py` (llama-server, frozen sources,
   memory-pressure flag, `--rescore`, `--reasoning off`), a basic and a hard question set, and results for

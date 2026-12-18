@@ -76,9 +76,15 @@ llama-server -hf unsloth/Ministral-3-8B-Instruct-2512-GGUF:UD-Q4_K_XL --jinja --
 export DEVIRAG_LLM_BASE_URL=http://localhost:8080/v1
 ```
 
-Smaller and faster still: Qwen3.5-4B (`qwen3.5:4b`, 2.9 GB) scored the same with its
-thinking turned off, at 7–10 s per answer (llama-server `--reasoning off`). With thinking on
-it takes about a minute. Set it with `DEVIRAG_LLM_MODEL`.
+Smaller and faster still: Qwen3.5-4B (`qwen3.5:4b`, 2.9 GB) scored the same with thinking
+turned off, at 7–10 s per answer:
+
+```bash
+devirag ask "..." --model qwen3.5:4b --thinking off      # or DEVIRAG_LLM_THINKING=off
+```
+
+With thinking on it takes about a minute, and without a thinking cap on the server it can
+use up every new token before it answers.
 
 Build a corpus and ask it (needs `[corpus]`, plus `[local]` or an embedding server):
 
@@ -146,6 +152,7 @@ Every setting is a field on `RAGConfig` (see `src/devirag/config.py`) and can be
 | `DEVIRAG_LLM_BASE_URL` | – | e.g. `http://localhost:11434/v1` |
 | `DEVIRAG_LLM_MODEL` | `ministral-3:8b` | model name / HF id |
 | `DEVIRAG_LLM_API_KEY` | – | only for hosted APIs (falls back to `OPENAI_API_KEY`) |
+| `DEVIRAG_LLM_THINKING` | `auto` | `off` / `on`: switch thinking for reasoning models (Qwen3.5, Gemma 4, …); `auto` sends nothing |
 | `DEVIRAG_LLM_EXTRA_BODY` | `{}` | JSON merged into requests, e.g. `{"reasoning_effort":"low"}` |
 | `DEVIRAG_RETRIEVAL_MODE` | `auto` | `auto`, `vector`, `web`, `hybrid` |
 | `DEVIRAG_SEARCH_ENGINE` | `duckduckgo` | `duckduckgo`, `brave`, `searxng`, `google` |

@@ -44,6 +44,14 @@ class Event:
     answer: Answer | None = None
 
 
+def out_of_tokens_hint(config: RAGConfig) -> str:
+    return (
+        f"No answer: the model spent its whole budget of {config.max_new_tokens} new tokens "
+        "thinking. Turn thinking off (llm_thinking='off', CLI --thinking off), or cap thinking "
+        "on the server (llama-server --reasoning-budget N) and raise --max-new-tokens."
+    )
+
+
 class DeviRAG:
     """Components are created lazily, so e.g. a web-only setup never loads the corpus or
     the embedding model, and retrieval-only use never loads the LLM. Pass your own
@@ -190,6 +198,11 @@ class DeviRAG:
                 "total": t_end - t0,
             },
         )
+        if not answer.text and answer.reasoning:
+            logger.warning(
+                "%s",
+                out_of_tokens_hint(self.config),
+            )
         yield Event("done", answer=answer)
 
     async def aask(self, question: str) -> Answer:

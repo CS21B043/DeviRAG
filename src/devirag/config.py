@@ -31,6 +31,11 @@ class RAGConfig:
     top_p: float = 0.95
     max_new_tokens: int = 1024
     request_timeout: float = 300.0
+    # Thinking for models that reason before answering (Qwen3.5, Gemma 4, Inkling 2, ...):
+    # "auto" sends nothing (the server/model default), "off" asks for no thinking, "on" for
+    # thinking. For a RAG answer, "off" is usually as accurate and several times faster
+    # (benchmarks/RESULTS.md). Not every model can turn it off.
+    llm_thinking: str = "auto"
     # Extra JSON merged into the request body for the openai backend
     # (e.g. {"reasoning_effort": "low"}).
     llm_extra_body: dict[str, Any] = field(default_factory=dict)

@@ -36,6 +36,12 @@ def _config_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--min-similarity", dest="min_similarity", type=float)
     g.add_argument("--max-new-tokens", dest="max_new_tokens", type=int)
     g.add_argument("--temperature", type=float)
+    g.add_argument(
+        "--thinking",
+        dest="llm_thinking",
+        choices=("auto", "on", "off"),
+        help="let reasoning models think before answering (default: auto = model default)",
+    )
     g.add_argument("--collection")
     g.add_argument("--persist-dir", dest="persist_dir")
     g.add_argument("--embedding-model", dest="embedding_model")
@@ -54,6 +60,7 @@ def _config(ns: argparse.Namespace) -> RAGConfig:
         "llm_backend",
         "llm_model",
         "llm_base_url",
+        "llm_thinking",
         "search_engine",
         "fetch_pages",
         "top_k",
@@ -105,6 +112,8 @@ async def _answer(rag: DeviRAG, question: str, show_reasoning: bool, stream: boo
                 print(a.text, end="")
             if in_reasoning:
                 print(RESET, end="")
+            if not a.text and not a.reasoning:  # (out of tokens while thinking is logged)
+                print(f"{DIM}(empty answer){RESET}", end="")
             t = a.timings
             print(
                 f"\n\n{DIM}retrieval {t['retrieval']:.1f}s · first token {t['first_token']:.1f}s · "

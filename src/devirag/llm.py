@@ -126,6 +126,43 @@ def split_think(text: str) -> Completion:
 # --------------------------------------------------------------------------------------------
 
 
+THINKING_MODES = ("auto", "on", "off")
+
+
+def thinking_fields(mode: str) -> dict[str, Any]:
+    """Request fields that switch thinking on or off across OpenAI-compatible servers.
+    llama.cpp, vLLM and SGLang pass ``chat_template_kwargs`` to the model's chat template
+    (Qwen3.5 and Gemma 4 read ``enable_thinking``, Inkling 2 reads ``reasoning_effort``);
+    Ollama reads the top-level ``reasoning_effort``. Servers ignore fields they don't know,
+    but strict hosted APIs may reject them, which is why "auto" sends nothing."""
+    if mode not in THINKING_MODES:
+        raise ValueError(f"llm_thinking must be one of {THINKING_MODES}, not {mode!r}")
+    if mode == "off":
+        return {
+            "reasoning_effort": "none",
+            "chat_template_kwargs": {"enable_thinking": False, "reasoning_effort": "none"},
+        }
+    if mode == "on":
+        return {"chat_template_kwargs": {"enable_thinking": True}}
+    return {}
+
+
+def template_kwargs(mode: str) -> dict[str, Any]:
+    """Chat-template variables for in-process (transformers) generation."""
+    return thinking_fields(mode).get("chat_template_kwargs", {})
+
+
+def request_extras(cfg: RAGConfig) -> dict[str, Any]:
+    """Thinking fields merged with ``llm_extra_body``; the user's own fields win."""
+    extras = thinking_fields(cfg.llm_thinking)
+    for key, value in (cfg.llm_extra_body or {}).items():
+        if isinstance(value, dict) and isinstance(extras.get(key), dict):
+            extras[key] = {**extras[key], **value}
+        else:
+            extras[key] = value
+    return extras
+
+
 class OpenAICompatibleLLM:
     def __init__(self, config: RAGConfig, client: Any = None):
         from openai import OpenAI
@@ -152,7 +189,7 @@ class OpenAICompatibleLLM:
             max_tokens=cfg.max_new_tokens,
             stream=True,
             stream_options={"include_usage": True},
-            extra_body=cfg.llm_extra_body or None,
+            extra_body=request_extras(cfg) or None,
         )
         splitter = ThinkSplitter()
         for chunk in stream:
@@ -213,7 +250,12 @@ class TransformersLLM:
     def _encode(self, messages: list[Message]) -> tuple[dict[str, Any], bool]:
         tok = self.tokenizer
         if tok.chat_template:
-            prompt = tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
+            prompt = tok.apply_chat_template(
+                messages,
+                add_generation_prompt=True,
+                tokenize=False,
+                **template_kwargs(self.config.llm_thinking),
+            )
         else:  # base model without a chat template
             prompt = "\n\n".join(m["content"] for m in messages) + "\n\nAnswer:"
         # Some reasoning templates pre-open the think block in the prompt.

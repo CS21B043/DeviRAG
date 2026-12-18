@@ -108,3 +108,19 @@ def test_prompt_budget_keeps_question_and_numbering():
 def test_prompt_with_no_sources():
     messages, used = build_messages("q", [], 1000)
     assert used == [] and "(no sources found)" in messages[0]["content"]
+
+
+def test_warns_when_thinking_used_every_token(config, caplog):
+    class Web:
+        async def retrieve(self, q):
+            return [
+                ScoredDocument(Document("s", {"source": "https://e.x", "title": "E"}), 1.0, "web")
+            ]
+
+    cfg = dataclasses.replace(config, retrieval_mode="web", max_new_tokens=64)
+    # Reasoning that never closes: the model ran out of tokens while thinking.
+    rag = DeviRAG(cfg, llm=FakeLLM("<think>still thinking about it"), retriever=Web())
+    with caplog.at_level("WARNING", logger="devirag.pipeline"):
+        answer = rag.ask("q")
+    assert answer.text == "" and answer.reasoning
+    assert "64 new tokens" in caplog.text and "--thinking off" in caplog.text

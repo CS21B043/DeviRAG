@@ -26,7 +26,7 @@ PUBLIC = {
 
 CONFIG_FIELDS = {
     "llm_backend", "llm_model", "llm_base_url", "llm_api_key", "temperature", "top_p",
-    "max_new_tokens", "request_timeout", "llm_extra_body", "quantization", "torch_dtype",
+    "max_new_tokens", "request_timeout", "llm_thinking", "llm_extra_body", "quantization", "torch_dtype",
     "attn_implementation", "device_map", "max_context_chars", "embedding_backend",
     "embedding_model", "embedding_base_url", "embedding_device", "query_instruction",
     "document_instruction", "persist_dir", "collection", "chunk_size", "chunk_overlap",

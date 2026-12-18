@@ -119,3 +119,37 @@ def test_openai_backend_records_usage_and_llamacpp_timings():
         "predicted_per_second": 42.25, "prompt_n": 120, "predicted_n": 30,
     }  # fmt: skip
     assert seen[0]["stream_options"] == {"include_usage": True}
+
+
+def test_thinking_switch_request_fields():
+    from devirag.llm import request_extras
+
+    assert request_extras(RAGConfig()) == {}  # auto: nothing a strict API could reject
+    off = request_extras(RAGConfig(llm_thinking="off"))
+    assert off["reasoning_effort"] == "none"  # Ollama
+    assert off["chat_template_kwargs"] == {"enable_thinking": False, "reasoning_effort": "none"}
+    on = request_extras(RAGConfig(llm_thinking="on"))
+    assert on == {"chat_template_kwargs": {"enable_thinking": True}}
+    # The user's own extra_body wins, and chat_template_kwargs are merged key by key.
+    mixed = request_extras(
+        RAGConfig(
+            llm_thinking="off",
+            llm_extra_body={"reasoning_effort": "low", "chat_template_kwargs": {"x": 1}},
+        )
+    )
+    assert mixed["reasoning_effort"] == "low"
+    assert mixed["chat_template_kwargs"] == {
+        "enable_thinking": False,
+        "reasoning_effort": "none",
+        "x": 1,
+    }
+    with pytest.raises(ValueError, match="llm_thinking"):
+        request_extras(RAGConfig(llm_thinking="maybe"))
+
+
+def test_thinking_off_reaches_the_request_body():
+    seen: list = []
+    llm = make_llm([_chunk({"content": "ok"})], seen)
+    llm.config = RAGConfig(llm_model="m", llm_thinking="off")
+    complete(llm, [{"role": "user", "content": "hi"}])
+    assert seen[0]["chat_template_kwargs"]["enable_thinking"] is False

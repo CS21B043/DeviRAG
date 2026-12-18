@@ -8,8 +8,8 @@ of 8 GB or less, were run through the same retrieval-augmented questions on one 
 - **Qwen3.5-4B with thinking turned off** (Unsloth `UD-Q4_K_XL`, 2.9 GB): perfect on both
   question sets (right answers, cited, citations that hold the answer, correct declines) at a
   median of 7–10 s per answer. Smallest and fastest of the perfect scorers, but you have to
-  turn thinking off in the server (see [Thinking off](#thinking-off)); with thinking on it
-  takes about a minute per answer.
+  turn thinking off (`devirag --thinking off`, see [Thinking off](#thinking-off)); with
+  thinking on it takes about a minute per answer.
 - **Ministral 3 8B** (Unsloth `UD-Q4_K_XL`, 5.3 GB): also perfect on both sets, 16–22 s per
   answer, and it never thinks, so it needs no server settings. DeviRAG's default model.
 
@@ -77,11 +77,11 @@ Correct declines stayed at 100% for every model in both modes.
   `none` it still thinks, about 25% less. LFM2.5-8B-A1B's template has no way to turn thinking
   off, so it was not re-run.
 
-How to turn thinking off: llama-server `--reasoning off` (or per request,
-`"chat_template_kwargs": {"enable_thinking": false}`); vLLM accepts the same
-`chat_template_kwargs`. From DeviRAG's Python API:
-`RAGConfig(llm_extra_body={"chat_template_kwargs": {"enable_thinking": False}})`. The CLI has
-no option for this yet, so with `devirag` start llama-server with `--reasoning off`.
+How to turn thinking off: in DeviRAG, `--thinking off` (CLI), `DEVIRAG_LLM_THINKING=off`, or
+`RAGConfig(llm_thinking="off")`. It sends the fields llama.cpp, vLLM and SGLang read
+(`chat_template_kwargs`) and the one Ollama reads (`reasoning_effort: "none"`); tested here
+with llama-server. On the server side, llama-server `--reasoning off` does the same for every
+request.
 
 ## Basic set (23 questions)
 
