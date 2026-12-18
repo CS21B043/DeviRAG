@@ -1,6 +1,6 @@
 [project]
 name = "devirag"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "A small, hackable answer engine: retrieve from your own corpus and/or the live web, answer with any LLM, cite sources."
 readme = "README.md"
 license = "Apache-2.0"

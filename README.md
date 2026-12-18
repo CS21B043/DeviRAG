@@ -3,7 +3,11 @@
 A small, hackable answer engine. Ask a question; DeviRAG retrieves from **your own corpus**,
 the **live web**, or **both**, and has any LLM answer with numbered citations.
 
-> Status: pre-release (0.1.0.dev0). APIs may change.
+> Status: alpha (0.1). APIs may change before 1.0 (see "Stability" below).
+> Tested end to end with llama.cpp (llama-server) and in-process transformers on macOS
+> (Apple Silicon); unit tests run on Linux in CI. Ollama, LM Studio, vLLM and hosted APIs
+> use the same OpenAI-compatible client but haven't been tested end to end yet. Windows is
+> untested.
 
 ```
 $ devirag ask "When did the first Chennai Metro line open, and between which stations?" \
@@ -60,7 +64,7 @@ noticeably less precise than embeddings.
 ## Quick start
 
 Run a model locally, e.g. with [Ollama](https://ollama.com). The default model is
-Ministral 3 8B, the best fast model in the [local benchmark](benchmarks/RESULTS.md):
+Ministral 3 8B, the best fast model in the [local benchmark](https://github.com/CS21B043/DeviRAG/blob/main/benchmarks/RESULTS.md):
 
 ```bash
 ollama pull ministral-3:8b
@@ -133,7 +137,7 @@ model's scores.
 
 `examples/questions.jsonl` (six questions) is a smoke test, not a benchmark.
 
-**Which local model?** [benchmarks/RESULTS.md](benchmarks/RESULTS.md) compares eleven GGUF
+**Which local model?** [benchmarks/RESULTS.md](https://github.com/CS21B043/DeviRAG/blob/main/benchmarks/RESULTS.md) compares eleven GGUF
 models of 8 GB or less on a 16 GB Apple M4, using 41 questions including false premises and
 partly unanswerable ones. Short version: **Qwen3.5-4B with thinking off** (2.9 GB, 7–10 s per
 answer) and **Ministral 3 8B** (5.3 GB, 16–22 s, no settings needed) answered, cited and
@@ -184,10 +188,10 @@ plugging in your own backends; and the `devirag` CLI. Everything else is interna
 
 - `tests/test_public_api.py` snapshots that surface, so it can't change by accident.
 - Until 1.0, a minor release (0.x → 0.y) may break the public API, always with a
-  **Breaking** entry in [CHANGELOG.md](CHANGELOG.md). Patch releases never break it.
+  **Breaking** entry in [CHANGELOG.md](https://github.com/CS21B043/DeviRAG/blob/main/CHANGELOG.md). Patch releases never break it.
 - From 1.0, breaking changes only in major releases, after a deprecation period.
 
-See [ROADMAP.md](ROADMAP.md) for where this came from and what's next.
+See [ROADMAP.md](https://github.com/CS21B043/DeviRAG/blob/main/ROADMAP.md) for where this came from and what's next.
 
 ## Author
 
