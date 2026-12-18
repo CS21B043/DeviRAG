@@ -76,8 +76,9 @@ llama-server -hf unsloth/Ministral-3-8B-Instruct-2512-GGUF:UD-Q4_K_XL --jinja --
 export DEVIRAG_LLM_BASE_URL=http://localhost:8080/v1
 ```
 
-On a machine with less memory, `qwen3.5:4b` scored as well but is slower (it thinks first);
-set it with `DEVIRAG_LLM_MODEL`.
+Smaller and faster still: Qwen3.5-4B (`qwen3.5:4b`, 2.9 GB) scored the same with its
+thinking turned off, at 7–10 s per answer (llama-server `--reasoning off`). With thinking on
+it takes about a minute. Set it with `DEVIRAG_LLM_MODEL`.
 
 Build a corpus and ask it (needs `[corpus]`, plus `[local]` or an embedding server):
 
@@ -128,10 +129,10 @@ model's scores.
 
 **Which local model?** [benchmarks/RESULTS.md](benchmarks/RESULTS.md) compares eleven GGUF
 models of 8 GB or less on a 16 GB Apple M4, using 41 questions including false premises and
-partly unanswerable ones. Short version: **Ministral 3 8B** (5.3 GB) answered, cited and
-declined correctly on every question at 16–22 s per answer; Qwen3.5-4B (2.9 GB) matched it
-but takes about a minute; Inkling 2 Mini also scored perfectly at 1.6-bit (7.8 GB) but leaves
-a 16 GB machine almost no free memory. If you serve with llama-server on a 16 GB Mac, start it
+partly unanswerable ones. Short version: **Qwen3.5-4B with thinking off** (2.9 GB, 7–10 s per
+answer) and **Ministral 3 8B** (5.3 GB, 16–22 s, no settings needed) answered, cited and
+declined correctly on every question; Inkling 2 Mini also scored perfectly at 1.6-bit (7.8 GB)
+but leaves a 16 GB machine almost no free memory. If you serve with llama-server on a 16 GB Mac, start it
 with `--cache-ram 0`: its prompt cache can otherwise grow to 8 GB and push the machine into swap.
 
 ## Configuration

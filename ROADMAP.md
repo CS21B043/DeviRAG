@@ -28,6 +28,10 @@ carries over its plan, with each item's current status.
 
 - [ ] **Model comparison** with `devirag eval`: Inkling 2 Mini, Qwen, Gemma, and the old
       DeepSeek-R1-Distill-Qwen-1.5B / EXAONE-Deep-2.4B baselines. Needs a public question set.
+- [ ] **Thinking switch**: a `--thinking on|off` CLI option / `DEVIRAG_LLM_THINKING` that sends
+  the right request fields (`chat_template_kwargs.enable_thinking`, `reasoning_effort`).
+  Qwen3.5 with thinking off matched its thinking-on scores at 6–8x the speed
+  (benchmarks/RESULTS.md); today this needs `llm_extra_body` from Python or a server flag.
 - [ ] **Normalise citations in answers**: some models cite as 【1】 or [1, 2] / [1-3]
   instead of [1][2]. The eval scorer already reads these; the answer text should be
   rewritten to [n] form so CLI/UI links work for every model.

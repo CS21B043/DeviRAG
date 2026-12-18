@@ -3,18 +3,27 @@
 Which small model should answer DeviRAG questions on a laptop? Eleven models, all GGUF files
 of 8 GB or less, were run through the same retrieval-augmented questions on one machine.
 
-**Recommendation for a 16 GB Mac: Ministral 3 8B** (Unsloth `UD-Q4_K_XL`, 5.3 GB). It was the
-only fast model with a perfect score on both question sets: right answers, cited, citations
-that hold the answer, and correct declines, at a median of 16–22 s per answer.
+**Recommendation for a 16 GB Mac:**
 
-- **Smaller or more careful:** Qwen3.5-4B (2.9 GB) also scored perfectly, but takes about a
-  minute per answer because it thinks for ~1,000 tokens first.
+- **Qwen3.5-4B with thinking turned off** (Unsloth `UD-Q4_K_XL`, 2.9 GB): perfect on both
+  question sets (right answers, cited, citations that hold the answer, correct declines) at a
+  median of 7–10 s per answer. Smallest and fastest of the perfect scorers, but you have to
+  turn thinking off in the server (see [Thinking off](#thinking-off)); with thinking on it
+  takes about a minute per answer.
+- **Ministral 3 8B** (Unsloth `UD-Q4_K_XL`, 5.3 GB): also perfect on both sets, 16–22 s per
+  answer, and it never thinks, so it needs no server settings. DeviRAG's default model.
+
+Also worth knowing:
+
+- **Qwen3.5-9B** with thinking off matched the 4B model's perfect scores at 16 s; with
+  thinking on it took 110 s for the same result.
 - **Fastest:** LFM2.5-8B-A1B (12 s; 47 tokens/s, only ~1B of its 8B parameters are active per
   token). It turns down false-premise questions ("the sources do not contain the answer")
-  instead of correcting the premise.
+  instead of correcting the premise, and its thinking can't be turned off.
 - **Inkling 2 Mini** fits only as Unsloth's 1.6-bit `UD-IQ1_S` (7.8 GB). Even at that size it
-  scored perfectly on both sets, but it leaves a 16 GB Mac about 11% free memory and runs at
-  ~9 tokens/s. Worth it on a machine with more memory, not on this one.
+  scored perfectly on both sets, but it leaves a 16 GB Mac about 11% free memory, runs at
+  ~9 tokens/s, and its thinking can only be reduced (40–48 s per answer), not turned off.
+  Worth it on a machine with more memory, not on this one.
 - **Avoid for DeviRAG:** Phi-4-mini and DeepSeek-R1-Distill-Qwen-1.5B (the model the original
   notebook used). Both answer correctly but cite sources in only 11–21% of answers, and on the
   hard set they rarely decline what the sources can't answer.
@@ -41,6 +50,38 @@ cleanest in this benchmark (prompt cache off, models locked in memory).
 | DeepSeek-R1-Distill-Qwen-1.5B | Q4_K_M | 1.1 GB | 11 s | 54.6 | 75% | 12% | 6% | 25% |
 
 ¹ Ran with ~11% system memory free, so its speed is a lower bound.
+
+## Thinking off
+
+Six of the models think before answering (DeepSeek-R1-Distill always does). Each was run
+again with thinking turned off (`llama-server --reasoning off`), on the same questions and
+sources. Median seconds per answer and scores, thinking on → off:
+
+| model | hard set latency | hard set recall / grounded | basic set latency | basic set recall / grounded |
+|---|---|---|---|---|
+| Qwen3.5-4B | 59 → **7 s** | 100 / 100% → 100 / 100% | 63 → **10 s** | 100 / 100% → 100 / 100% |
+| Qwen3.5-9B (UD-Q4_K_XL) | 110 → **16 s** | 100 / 100% → 100 / 100% | 113 → **16 s** | 100 / 100% → 100 / 100% |
+| Qwen3.5-9B (UD-IQ2_M) | 94 → **14 s** | 100 / 100% → 94 / 94% | 97 → **13 s** | 100 / 100% → 95 / 89% |
+| Gemma 4 12B | 116 → **26 s** | 94 / 94% → 94 / 94% | 76 → **21 s** | 100 / 100% → 100 / 100% |
+| Gemma 4 E4B | 37 → **7 s** | 88 / 88% → 75 / 75% | 29 → **6 s** | 100 / 100% → 100 / 100% |
+| Inkling 2 Mini ¹ | 53 → 48 s | 100 / 100% → 100 / 100% | 45 → 40 s | 100 / 100% → 100 / 100% |
+
+Correct declines stayed at 100% for every model in both modes.
+
+- For the Qwen models thinking bought nothing on these questions: the same scores, 6–8 times
+  slower. The 2-bit Qwen3.5-9B lost one answer without it (it named Noam Shazeer as first
+  author of "Attention Is All You Need"; a source mentions him only as first in an early draft).
+- Gemma 4 E4B without thinking answers false premises with "the sources do not state why…"
+  instead of correcting them.
+- ¹ Inkling's template ignores the on/off switch and reads `reasoning_effort` instead. Even at
+  `none` it still thinks, about 25% less. LFM2.5-8B-A1B's template has no way to turn thinking
+  off, so it was not re-run.
+
+How to turn thinking off: llama-server `--reasoning off` (or per request,
+`"chat_template_kwargs": {"enable_thinking": false}`); vLLM accepts the same
+`chat_template_kwargs`. From DeviRAG's Python API:
+`RAGConfig(llm_extra_body={"chat_template_kwargs": {"enable_thinking": False}})`. The CLI has
+no option for this yet, so with `devirag` start llama-server with `--reasoning off`.
 
 ## Basic set (23 questions)
 

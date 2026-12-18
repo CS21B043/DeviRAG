@@ -106,7 +106,7 @@ def _free_memory_pct() -> int | None:
 
 
 def start_server(
-    gguf: Path, port: int, log: Path, ctx: int, reasoning_budget: int
+    gguf: Path, port: int, log: Path, ctx: int, reasoning_budget: int, reasoning: str = "auto"
 ) -> subprocess.Popen:
     cmd = [
         shutil.which("llama-server") or "llama-server",
@@ -115,6 +115,7 @@ def start_server(
         "-c", str(ctx), "-np", "1", "-ngl", "999", "-fa", "auto",
         "--jinja", "--reasoning-format", "deepseek",
         "--reasoning-budget", str(reasoning_budget),
+        "--reasoning", reasoning,
         "--no-webui",
         # Keep the weights resident: on a busy 16 GB Mac, macOS otherwise compresses the
         # model's memory and generation crawls (seen: 60 s per answer for a 4B model).
@@ -123,6 +124,10 @@ def start_server(
         # 8 GB). Every benchmark prompt is different, so it only causes memory pressure.
         "--cache-ram", "0",
     ]  # fmt: skip
+    if reasoning == "off":
+        # Some templates (Inkling 2) ignore the on/off switch and read reasoning_effort
+        # instead (none/minimal/low/medium/high, default high). Others ignore this.
+        cmd += ["--reasoning-effort", "none"]
     fh = log.open("w")
     return subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT)
 
@@ -161,6 +166,13 @@ def summarize(rows: list[dict]) -> str:
 
 def _f(v):
     return "-" if v is None else f"{v:.1f}"
+
+
+def ordered_rows(summary: dict, models_path: Path) -> list[dict]:
+    """Summary rows in models.tsv order, each model followed by its -nothink run."""
+    names = [m["name"] for m in load_models(models_path)]
+    order = [n for base in names for n in (base, f"{base}-nothink")]
+    return [summary[n] for n in order if n in summary]
 
 
 def _mem(pct):
@@ -240,8 +252,7 @@ def rescore(questions: Path, sources: Path, config: RAGConfig, models_path: Path
             summary[name].update(aggregate(new))
         print(f"rescored {name}: {len(new)} answers")
     summary_path.write_text(json.dumps(summary, indent=1))
-    order = [m["name"] for m in load_models(models_path)]
-    rows = [summary[n] for n in order if n in summary]
+    rows = ordered_rows(summary, models_path)
     (RESULTS / "summary.md").write_text(summarize(rows) + "\n")
     print(summarize(rows))
 
@@ -294,6 +305,12 @@ def main() -> None:
         "--prepare-only", action="store_true", help="only collect and freeze the sources, then exit"
     )
     ap.add_argument(
+        "--reasoning",
+        choices=["auto", "on", "off"],
+        default="auto",
+        help="thinking mode for models that support it; 'off' saves results as <model>-nothink",
+    )
+    ap.add_argument(
         "--rescore",
         action="store_true",
         help="re-score saved answers with the current scorer (no models are run)",
@@ -306,6 +323,9 @@ def main() -> None:
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "logs").mkdir(exist_ok=True)
     models = [m for m in load_models(Path(args.models)) if not args.only or m["name"] in args.only]
+    if args.reasoning == "off":
+        for m in models:
+            m["name"] += "-nothink"
     base = RAGConfig(
         retrieval_mode="web", fetch_pages=True, llm_backend="openai",
         max_new_tokens=args.max_new_tokens, temperature=0.6, top_p=0.95, request_timeout=600,
@@ -330,7 +350,12 @@ def main() -> None:
         port = free_port()
         print(f"\n=== {m['name']} ({size_gb:.2f} GB) on :{port}", flush=True)
         proc = start_server(
-            gguf, port, RESULTS / "logs" / f"{m['name']}.log", args.ctx, args.reasoning_budget
+            gguf,
+            port,
+            RESULTS / "logs" / f"{m['name']}.log",
+            args.ctx,
+            args.reasoning_budget,
+            args.reasoning,
         )
         rss = PeakRSS(proc.pid)
         rss.start()
@@ -356,8 +381,7 @@ def main() -> None:
         summary[m["name"]] = row
         summary_path.write_text(json.dumps(summary, indent=1))
 
-    order = [m["name"] for m in load_models(Path(args.models))]
-    rows = [summary[n] for n in order if n in summary]
+    rows = ordered_rows(summary, Path(args.models))
     (RESULTS / "summary.md").write_text(summarize(rows) + "\n")
     print("\n" + summarize(rows))
 

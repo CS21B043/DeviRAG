@@ -27,7 +27,7 @@ means before 1.0).
   `[1-3]` and `【1】` citations, declines written with markdown emphasis or curly quotes).
 - Default model `ministral-3:8b` (Ollama tag), chosen from the local benchmark.
 - Local model benchmark: `benchmarks/run_llamacpp.py` (llama-server, frozen sources,
-  memory-pressure flag, `--rescore`), a basic and a hard question set, and results for
+  memory-pressure flag, `--rescore`, `--reasoning off`), a basic and a hard question set, and results for
   eleven GGUF models in `benchmarks/RESULTS.md`.
 - Optional extras `corpus`, `local`, `pdf`, `quant`, `all`; the default install has no
   PyTorch or ChromaDB.
