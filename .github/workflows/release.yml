@@ -1,0 +1,31 @@
+name: Release
+
+# Push a tag vX.Y.Z (matching the version in pyproject.toml) to publish to PyPI.
+# Uses PyPI trusted publishing: no API token is stored anywhere. The publisher is
+# configured on pypi.org for repo CS21B043/DeviRAG, workflow release.yml, environment pypi.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/devirag/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Tag matches package version
+        run: |
+          version=$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != v$version"; exit 1; }
+      - run: uv build
+      - run: uvx twine check --strict dist/*
+      - run: uv publish --trusted-publishing always

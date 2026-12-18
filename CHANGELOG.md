@@ -5,7 +5,7 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/) (see "Stability" in the README for what that
 means before 1.0).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-19
 
 ### Added
 - First packaged version, rewritten from the v1.0.5 Kaggle notebook: library, `devirag`
